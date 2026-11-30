@@ -51,6 +51,7 @@ import { DataLayersMerger } from './DataLayersMerger';
 import { interpolate } from '../core/sceneGraph/sceneGraph';
 import { wrapInSafeSerializableSceneObject } from '../utils/wrapInSafeSerializableSceneObject';
 import { DrilldownDependenciesManager } from '../variables/DrilldownDependenciesManager';
+import { markSharedFieldValues } from './sharedFieldValues';
 import {
   getDatasourceVariableSelectionCount,
   getSimpleVariableNameFromDatasourceUid,
@@ -320,7 +321,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
   private _primaryHasFetchedData = false;
 
   public getResultsStream() {
-    return this._results;
+    return this._results.pipe(markSharedFieldValues);
   }
 
   protected _variableDependency: VariableDependencyConfig<QueryRunnerState> = new VariableDependencyConfig(this, {
