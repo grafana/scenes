@@ -27,3 +27,5 @@ Please refer to [demo app README](./packages/scenes-app/README.md) for more info
 ### Developing @grafana/scenes
 
 Please refer to [@grafana/scenes README](./packages/scenes/README.md) for more info.
+
+<!-- probe readme edit -->
