@@ -7,6 +7,7 @@ import {
   AlertState,
   DataFrame,
   GrafanaTheme2,
+  LoadingState,
   PanelData,
   PanelPlugin,
   PanelProps,
@@ -253,7 +254,17 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   // Data is always returned. For non-data panels, empty PanelData is returned.
   const data = dataWithFieldConfig!;
 
-  const isReadyToRender = dataObject.isDataReadyToDisplay ? dataObject.isDataReadyToDisplay() : true;
+  const isDataReady = dataObject.isDataReadyToDisplay ? dataObject.isDataReadyToDisplay() : true;
+  // @ts-expect-error renderBeforeData is added in a newer @grafana/data version
+  const isReadyToRender = isDataReady || Boolean(plugin.renderBeforeData);
+  const panelTimeRange = isDataReady ? timeRange : model.getTimeRange();
+  const panelData = isDataReady
+    ? data
+    : {
+        ...data,
+        state: data.state === LoadingState.Loading ? data.state : LoadingState.NotStarted,
+        timeRange: panelTimeRange,
+      };
 
   const context = model.getPanelContext();
   // The host (e.g. dashboard) only provides an inspector opener when the new panel errors UI
@@ -333,9 +344,9 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
                 {isReadyToRender && (
                   <PanelComponent
                     id={panelId}
-                    data={data}
+                    data={panelData}
                     title={title}
-                    timeRange={timeRange}
+                    timeRange={panelTimeRange}
                     timeZone={timeZone}
                     options={options}
                     fieldConfig={fieldConfig}
