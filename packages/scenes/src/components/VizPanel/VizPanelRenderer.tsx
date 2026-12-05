@@ -257,7 +257,7 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   const isDataReady = dataObject.isDataReadyToDisplay ? dataObject.isDataReadyToDisplay() : true;
   // @ts-expect-error renderBeforeData is added in a newer @grafana/data version
   const isReadyToRender = isDataReady || Boolean(plugin.renderBeforeData);
-  const panelTimeRange = isDataReady ? timeRange : sceneTimeRange.state.value;
+  const panelTimeRange = isDataReady ? timeRange : model.getTimeRange();
   const panelData = isDataReady
     ? data
     : {
