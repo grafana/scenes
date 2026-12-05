@@ -21,7 +21,7 @@ import {
   DataFrame,
 } from '@grafana/data';
 import * as grafanaData from '@grafana/data';
-import { Observable, map as rxMap } from 'rxjs';
+import { Observable, Subject, map as rxMap } from 'rxjs';
 import { getPanelPlugin } from '../../../utils/test/__mocks__/pluginMocks';
 
 import { VizPanel, VizPanelState } from './VizPanel';
@@ -39,11 +39,16 @@ import { SceneQueryRunner } from '../../querying/SceneQueryRunner';
 import { SceneVariableSet } from '../../variables/sets/SceneVariableSet';
 import { TestVariable } from '../../variables/variants/TestVariable';
 import { AdHocFiltersVariable } from '../../variables/adhoc/AdHocFiltersVariable';
+import { RuntimeDataSource, registerRuntimeDataSource } from '../../querying/RuntimeDataSource';
+import { SceneDataLayerSet } from '../../querying/SceneDataLayerSet';
+import { TestAnnotationsDataLayer } from '../../querying/layers/TestDataLayer';
 
 let pluginToLoad: PanelPlugin | undefined;
 /** Plugins the import cache holds per id, for the tests that need it to answer differently per plugin. */
 let mockPluginCache: Record<string, PanelPlugin | undefined> = {};
 let mockImportPanelPlugin: jest.Mock = jest.fn(() => Promise.resolve(undefined));
+/** Never answers, so that the query runner waits for its first result. */
+const mockRunRequest = jest.fn(() => new Subject<PanelData>());
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -51,7 +56,21 @@ jest.mock('@grafana/runtime', () => ({
     getPanelPluginFromCache: jest.fn((pluginId: string) => mockPluginCache[pluginId] ?? pluginToLoad),
     importPanelPlugin: (pluginId: string) => mockImportPanelPlugin(pluginId),
   }),
+  getRunRequest: () => mockRunRequest,
 }));
+
+class PendingDataSource extends RuntimeDataSource {
+  public constructor() {
+    super('pending-datasource-plugin-id', 'pending-datasource');
+  }
+
+  public query() {
+    return new Observable<grafanaData.DataQueryResponse>();
+  }
+}
+
+const pendingDataSource = new PendingDataSource();
+registerRuntimeDataSource({ dataSource: pendingDataSource });
 
 jest.mock('react-use', () => ({
   ...jest.requireActual('react-use'),
@@ -931,6 +950,78 @@ describe('VizPanel', () => {
         // Verify panel props time range comes from data time range
         expect(panelProps?.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
         expect(panelProps?.data.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
+      });
+    });
+
+    describe('data plugin with a query runner', () => {
+      beforeEach(() => mockRunRequest.mockClear());
+
+      function setup(queryRunner: SceneQueryRunner) {
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange({ from: '2022-01-01T00:00:00.000Z', to: '2022-01-02T00:00:00.000Z' }),
+          $data: new SceneDataTransformer({
+            $data: queryRunner,
+            transformations: [() => (source) => source],
+          }),
+        });
+
+        pluginToLoad = getTestPlugin1();
+
+        render(<panel.Component model={panel} />);
+      }
+
+      function expectNoDataWithSceneTimeRange() {
+        expect(panelProps?.data.state).toBe(LoadingState.Done);
+        expect(panelProps?.data.series).toHaveLength(0);
+        expect(panelProps?.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
+        expect(panelProps?.data.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
+      }
+
+      it('Should render the panel when there are no queries', async () => {
+        setup(new SceneQueryRunner({ queries: [] }));
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expectNoDataWithSceneTimeRange();
+      });
+
+      it('Should render the panel when the query is canceled before the first result', async () => {
+        const queryRunner = new SceneQueryRunner({
+          queries: [{ refId: 'A' }],
+          datasource: { uid: pendingDataSource.uid },
+        });
+
+        setup(queryRunner);
+
+        await act(() => new Promise((r) => setTimeout(r, 1)));
+        expect(mockRunRequest).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+
+        act(() => queryRunner.cancelQuery());
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expectNoDataWithSceneTimeRange();
+      });
+
+      it('Should render the panel when the query is canceled after annotations were received', async () => {
+        const layer = new TestAnnotationsDataLayer({ name: 'Layer' });
+        const queryRunner = new SceneQueryRunner({
+          queries: [{ refId: 'A' }],
+          datasource: { uid: pendingDataSource.uid },
+          $data: new SceneDataLayerSet({ layers: [layer] }),
+        });
+
+        setup(queryRunner);
+
+        await act(() => new Promise((r) => setTimeout(r, 1)));
+        act(() => layer.completeRun());
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+
+        act(() => queryRunner.cancelQuery());
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panelProps?.data.state).toBe(LoadingState.Done);
+        expect(panelProps?.data.annotations).toHaveLength(1);
       });
     });
 
