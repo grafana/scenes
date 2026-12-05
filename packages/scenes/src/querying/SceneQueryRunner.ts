@@ -1,5 +1,5 @@
 import { cloneDeep, isEqual } from 'lodash';
-import { combineLatest, ReplaySubject, tap, Unsubscribable } from 'rxjs';
+import { combineLatest, ReplaySubject, Subscription, tap, Unsubscribable } from 'rxjs';
 
 import { DataQuery, DataSourceRef } from '@grafana/schema';
 
@@ -303,7 +303,7 @@ interface PreparedRequests {
 }
 
 export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implements SceneDataProvider {
-  private _querySub?: Unsubscribable;
+  private _querySub?: Subscription;
   private _dataLayersSub?: Unsubscribable;
   private _dataLayersMerger = new DataLayersMerger();
   private _timeSub?: Unsubscribable;
@@ -622,6 +622,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
   }
 
   public cancelQuery() {
+    const isRequestRunning = Boolean(this._querySub && !this._querySub.closed);
     this._querySub?.unsubscribe();
 
     if (this._dataLayersSub) {
@@ -629,8 +630,14 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       this._dataLayersSub = undefined;
     }
 
+    // emptyPanelData has the time range of module load, not the one of the scene
+    const data = this.state.data ?? { ...emptyPanelData, timeRange: sceneGraph.getTimeRange(this).state.value };
+
     this.setState({
-      data: { ...(this.state.data ?? emptyPanelData), state: LoadingState.Done },
+      data: { ...data, state: LoadingState.Done },
+      // A canceled request is a final result, so the panel can show its no-data state.
+      // A run that did not send its request yet (no width, out of view, loading variables) still runs later.
+      _hasFetchedData: this.state._hasFetchedData || isRequestRunning,
     });
   }
 
@@ -668,7 +675,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
 
     // Simple path when no queries exist
     if (!queries?.length) {
-      this._setNoDataState();
+      this._setNoDataState(timeRange);
       return;
     }
 
@@ -907,9 +914,13 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     return data;
   }
 
-  private _setNoDataState() {
-    if (this.state.data !== emptyPanelData) {
-      this.setState({ data: emptyPanelData });
+  private _setNoDataState(timeRange: SceneTimeRangeLike) {
+    // Data layers can deliver before this, and they do not deliver the same result again
+    const data = this._combineDataLayers({ ...emptyPanelData, timeRange: timeRange.state.value });
+
+    // With no queries there is no result to wait for, so the panel can show its no-data state
+    if (!this.state._hasFetchedData || !isEqual(this.state.data, data)) {
+      this.setState({ data, _hasFetchedData: true });
     }
   }
 

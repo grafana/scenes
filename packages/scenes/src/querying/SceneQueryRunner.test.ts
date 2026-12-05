@@ -2427,6 +2427,181 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
     });
   });
 
+  describe('when the query is canceled or there are no queries', () => {
+    const fixedTimeRange = () =>
+      new SceneTimeRange({ from: '2022-01-01T00:00:00.000Z', to: '2022-01-02T00:00:00.000Z' });
+
+    it('should be ready to display with the request time range when there are no queries', () => {
+      const queryRunner = new SceneQueryRunner({
+        queries: [],
+        $timeRange: fixedTimeRange(),
+      });
+
+      deactivationHandlers.push(queryRunner.activate());
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Done);
+      expect(queryRunner.state.data?.timeRange.from.toISOString()).toBe('2022-01-01T00:00:00.000Z');
+      expect(queryRunner.state.data?.timeRange.to.toISOString()).toBe('2022-01-02T00:00:00.000Z');
+    });
+
+    it('should keep the results of data layers when there are no queries, and not update state on a second run', () => {
+      const annotationsLayer = new TestAnnotationsDataLayer({ name: 'Layer 1' });
+      const alertStatesLayer = new TestAlertStatesDataLayer({ name: 'Layer 2' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [],
+        dataLayerFilter: { panelId: 123 },
+      });
+
+      const scene = new SceneFlexLayout({
+        $timeRange: new SceneTimeRange(),
+        $data: new SceneDataLayerSet({ layers: [annotationsLayer, alertStatesLayer] }),
+        children: [new SceneFlexItem({ $data: queryRunner, body: new SceneCanvasText({ text: 'A' }) })],
+      });
+
+      deactivationHandlers.push(scene.activate());
+      annotationsLayer.completeRun();
+      alertStatesLayer.completeRun();
+
+      // The layers have their results before the query runner subscribes to them
+      deactivationHandlers.push(queryRunner.activate());
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+      expect(queryRunner.state.data?.annotations).toHaveLength(1);
+      expect(queryRunner.state.data?.alertState?.panelId).toBe(123);
+
+      const stateUpdates = jest.fn();
+      queryRunner.subscribeToState(stateUpdates);
+
+      queryRunner.runQueries();
+
+      expect(stateUpdates).not.toHaveBeenCalled();
+    });
+
+    it('should be ready to display with the scene time range when the request is canceled before the first result', async () => {
+      runRequestMock.mockImplementationOnce(() => new Subject<PanelData>());
+
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        $timeRange: fixedTimeRange(),
+      });
+
+      deactivationHandlers.push(queryRunner.activate());
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+      expect(queryRunner.isDataReadyToDisplay()).toBe(false);
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Done);
+      expect(queryRunner.state.data?.timeRange.from.toISOString()).toBe('2022-01-01T00:00:00.000Z');
+    });
+
+    it('should keep the time range of a loading result when the request is canceled', async () => {
+      const results = new Subject<PanelData>();
+      runRequestMock.mockImplementationOnce(() => results);
+
+      const timeRange = fixedTimeRange();
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        $timeRange: timeRange,
+        runQueriesMode: 'manual',
+      });
+
+      deactivationHandlers.push(queryRunner.activate());
+      queryRunner.runQueries();
+
+      await new Promise((r) => setTimeout(r, 1));
+      results.next({ state: LoadingState.Loading, series: [], timeRange: timeRange.state.value });
+
+      const from = toUtc('2022-03-01T00:00:00.000Z');
+      const to = toUtc('2022-03-02T00:00:00.000Z');
+      timeRange.onTimeRangeChange({ from, to, raw: { from, to } });
+      expect(timeRange.state.value.from.toISOString()).toBe('2022-03-01T00:00:00.000Z');
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Done);
+      expect(queryRunner.state.data?.timeRange.from.toISOString()).toBe('2022-01-01T00:00:00.000Z');
+    });
+
+    it('should run the query on the first container width when it is canceled before the width', async () => {
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        $timeRange: new SceneTimeRange(),
+        maxDataPointsFromWidth: true,
+      });
+
+      deactivationHandlers.push(queryRunner.activate());
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(false);
+
+      queryRunner.setContainerWidth(1000);
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+      expect(sentRequest?.maxDataPoints).toBe(1000);
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+    });
+
+    it('should run the query when the variable completes when it is canceled while a variable is loading', async () => {
+      const variable = new TestVariable({ name: 'A', value: '1', query: 'A.*' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A', query: '$A' }],
+      });
+
+      const scene = new SceneFlexLayout({
+        $variables: new SceneVariableSet({ variables: [variable] }),
+        $timeRange: new SceneTimeRange(),
+        $data: queryRunner,
+        children: [],
+      });
+
+      deactivationHandlers.push(activateFullSceneTree(scene));
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Loading);
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(false);
+
+      variable.signalUpdateCompleted();
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+    });
+
+    // The two tests below follow setQueryRunnerQueries in Grafana: the host sets the data, then cancels
+    it('should keep the time range of done data that the host set when the query is canceled', () => {
+      const timeRange = getFixedTimeRange();
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        data: { series: [], state: LoadingState.Done, timeRange },
+      });
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.state.data).toEqual({ series: [], state: LoadingState.Done, timeRange });
+    });
+
+    it('should keep the time range of loading data that the host set when the query is canceled', () => {
+      const timeRange = getFixedTimeRange();
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        _hasFetchedData: false,
+        data: { series: [], state: LoadingState.Loading, timeRange },
+      });
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.state.data).toEqual({ series: [], state: LoadingState.Done, timeRange });
+    });
+  });
+
   describe('Supporting custom runtime data source', () => {
     it('Should find and use runtime registered data source', async () => {
       const uid = 'my-custom-datasource-uid';
@@ -4362,4 +4537,11 @@ function secondaryDescriptor(refId: string, processor?: ExtraQueryDataProcessor)
     req: { targets: [{ refId }] } as DataQueryRequest,
     processor,
   };
+}
+
+function getFixedTimeRange() {
+  const from = toUtc('2022-01-01T00:00:00.000Z');
+  const to = toUtc('2022-01-02T00:00:00.000Z');
+
+  return { from, to, raw: { from, to } };
 }
