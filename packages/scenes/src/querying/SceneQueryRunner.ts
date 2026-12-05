@@ -630,11 +630,16 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       this._dataLayersSub = undefined;
     }
 
-    // emptyPanelData has the time range of module load, not the one of the scene
-    const data = this.state.data ?? { ...emptyPanelData, timeRange: sceneGraph.getTimeRange(this).state.value };
+    const data = this.state.data ?? emptyPanelData;
+    // A canceled request is final, so its data needs the scene time range, not the one of module load in emptyPanelData.
+    // Without a canceled request the stale range stays, so that a re-activation runs the query.
+    const timeRange =
+      isRequestRunning && data.timeRange === emptyPanelData.timeRange
+        ? sceneGraph.getTimeRange(this).state.value
+        : data.timeRange;
 
     this.setState({
-      data: { ...data, state: LoadingState.Done },
+      data: { ...data, state: LoadingState.Done, timeRange },
       // A canceled request is a final result, so the panel can show its no-data state.
       // A run that did not send its request yet (no width, out of view, loading variables) still runs later.
       _hasFetchedData: this.state._hasFetchedData || isRequestRunning,

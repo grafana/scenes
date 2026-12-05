@@ -2575,6 +2575,67 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
       expect(queryRunner.isDataReadyToDisplay()).toBe(true);
     });
 
+    it('should be ready to display with the scene time range when the request is canceled after a variable completed', async () => {
+      runRequestMock.mockImplementationOnce(() => new Subject<PanelData>());
+
+      const variable = new TestVariable({ name: 'A', value: '1', query: 'A.*' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A', query: '$A' }],
+      });
+
+      const scene = new SceneFlexLayout({
+        $variables: new SceneVariableSet({ variables: [variable] }),
+        $timeRange: fixedTimeRange(),
+        $data: queryRunner,
+        children: [],
+      });
+
+      deactivationHandlers.push(activateFullSceneTree(scene));
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Loading);
+
+      variable.signalUpdateCompleted();
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+
+      queryRunner.cancelQuery();
+
+      expect(queryRunner.isDataReadyToDisplay()).toBe(true);
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Done);
+      expect(queryRunner.state.data?.timeRange.from.toISOString()).toBe('2022-01-01T00:00:00.000Z');
+    });
+
+    it('should run the query on activate when it was canceled while a variable was loading', async () => {
+      const variable = new TestVariable({ name: 'A', value: '1', query: 'A.*' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A', query: '$A' }],
+      });
+
+      const scene = new SceneFlexLayout({
+        $variables: new SceneVariableSet({ variables: [variable] }),
+        $timeRange: fixedTimeRange(),
+        children: [new SceneFlexItem({ $data: queryRunner, body: new SceneCanvasText({ text: 'A' }) })],
+      });
+
+      deactivationHandlers.push(scene.activate());
+      deactivationHandlers.push(scene.state.$variables!.activate());
+      const deactivateQueryRunner = queryRunner.activate();
+
+      expect(queryRunner.state.data?.state).toBe(LoadingState.Loading);
+
+      queryRunner.cancelQuery();
+      deactivateQueryRunner();
+      variable.signalUpdateCompleted();
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(0);
+
+      deactivationHandlers.push(queryRunner.activate());
+
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+    });
+
     // The two tests below follow setQueryRunnerQueries in Grafana: the host sets the data, then cancels
     it('should keep the time range of done data that the host set when the query is canceled', () => {
       const timeRange = getFixedTimeRange();
