@@ -317,6 +317,8 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
   private _isInView = true;
   private _bypassIsInView = false;
   private _queryNotExecutedWhenOutOfView = false;
+  private _queryNotExecutedWithoutWidth = false;
+  private _queryNotExecutedWhileVariablesLoad = false;
   private _primaryHasFetchedData = false;
 
   public getResultsStream() {
@@ -506,6 +508,11 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       return true;
     }
 
+    // The last run waited for variables and did not send a query. Its data can still be Done, after a cancel.
+    if (this._queryNotExecutedWhileVariablesLoad) {
+      return true;
+    }
+
     // If we don't have any data we should run queries
     if (!this.state.data) {
       return true;
@@ -568,7 +575,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       if (this.state.maxDataPointsFromWidth && !this.state.maxDataPoints) {
         // As this is called from render path we need to wait for next tick before running queries
         setTimeout(() => {
-          if (this.isActive && !this.state._hasFetchedData) {
+          if (this.isActive && (this._queryNotExecutedWithoutWidth || !this.state._hasFetchedData)) {
             this.runQueries();
           }
         }, 0);
@@ -629,16 +636,34 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       this._dataLayersSub = undefined;
     }
 
+    this._queryNotExecutedWithoutWidth = false;
+
+    // A canceled re-run keeps the last result, so a later activation does not have to run the query again
+    if (this.state._hasFetchedData) {
+      this._queryNotExecutedWhileVariablesLoad = false;
+    }
+
+    // emptyPanelData has the time range of module load, not the one of the scene
+    const data =
+      this.state.data && this.state.data !== emptyPanelData
+        ? this.state.data
+        : { ...emptyPanelData, timeRange: sceneGraph.getTimeRange(this).state.value };
+
+    // A canceled query is a final result, so the panel can show its no-data state
     this.setState({
-      data: { ...(this.state.data ?? emptyPanelData), state: LoadingState.Done },
+      data: { ...data, state: LoadingState.Done },
+      _hasFetchedData: true,
     });
   }
 
   private async runWithTimeRange(timeRange: SceneTimeRangeLike) {
     // If no maxDataPoints specified we might need to wait for container width to be set from the outside
     if (!this.state.maxDataPoints && this.state.maxDataPointsFromWidth && !this._containerWidth) {
+      this._queryNotExecutedWithoutWidth = true;
       return;
     }
+
+    this._queryNotExecutedWithoutWidth = false;
 
     if (this.isQueryModeAuto() && !this._isInView && !this._bypassIsInView) {
       this._queryNotExecutedWhenOutOfView = true;
@@ -658,9 +683,13 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     // Skip executing queries if variable dependency is in loading state
     if (this._variableDependency.hasDependencyInLoadingState()) {
       writeSceneLog('SceneQueryRunner', 'Variable dependency is in loading state, skipping query execution');
-      this.setState({ data: { ...(this.state.data ?? emptyPanelData), state: LoadingState.Loading } });
+      this._queryNotExecutedWhileVariablesLoad = true;
+      const data = this.state.data ?? { ...emptyPanelData, timeRange: timeRange.state.value };
+      this.setState({ data: { ...data, state: LoadingState.Loading } });
       return;
     }
+
+    this._queryNotExecutedWhileVariablesLoad = false;
 
     this._variableValueRecorder.recordCurrentDependencyValuesForSceneObject(this);
 
@@ -668,7 +697,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
 
     // Simple path when no queries exist
     if (!queries?.length) {
-      this._setNoDataState();
+      this._setNoDataState(timeRange);
       return;
     }
 
@@ -753,6 +782,8 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     clone['_variableValueRecorder'] = this._variableValueRecorder.cloneAndRecordCurrentValuesForSceneObject(this);
     clone['_drilldownDependenciesManager'].copyAppliedValuesFrom(this._drilldownDependenciesManager);
     clone['_containerWidth'] = this._containerWidth;
+    clone['_queryNotExecutedWithoutWidth'] = this._queryNotExecutedWithoutWidth;
+    clone['_queryNotExecutedWhileVariablesLoad'] = this._queryNotExecutedWhileVariablesLoad;
     clone['_results'].next({ origin: this, data: this.state.data ?? emptyPanelData });
 
     return clone;
@@ -907,9 +938,12 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     return data;
   }
 
-  private _setNoDataState() {
-    if (this.state.data !== emptyPanelData) {
-      this.setState({ data: emptyPanelData });
+  private _setNoDataState(timeRange: SceneTimeRangeLike) {
+    const data: PanelData = { ...emptyPanelData, timeRange: timeRange.state.value };
+
+    // With no queries there is no result to wait for, so the panel can show its no-data state
+    if (!this.state._hasFetchedData || !isEqual(this.state.data, data)) {
+      this.setState({ data, _hasFetchedData: true });
     }
   }
 

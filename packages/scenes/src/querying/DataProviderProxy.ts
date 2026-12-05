@@ -15,11 +15,19 @@ export class DataProviderProxy extends SceneObjectBase<DataProviderSharerState> 
     });
 
     this.addActivationHandler(() => {
+      let wasReady = this.isDataReadyToDisplay();
+
       this._subs.add(
         this.state.source.resolve().subscribeToState((newState, oldState) => {
-          if (newState.data !== oldState.data) {
+          const isReady = this.isDataReadyToDisplay();
+
+          // The source can become ready to display without a change of its data,
+          // and the panel reads the readiness only when this publishes
+          if (newState.data !== oldState.data || isReady !== wasReady) {
             this.setState({ data: newState.data });
           }
+
+          wasReady = isReady;
         })
       );
     });

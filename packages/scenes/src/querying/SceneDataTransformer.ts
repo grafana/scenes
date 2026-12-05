@@ -74,6 +74,11 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
    * cancelled by deactivation has applied neither, and must not be taken for one that landed.
    */
   private _lastPassSystem?: ResolvedSystemTransformations;
+  /**
+   * The source can become ready to display without a change of its data, for example when its query is canceled
+   * before the first result. The panel reads the readiness only when this publishes, so a change must publish.
+   */
+  private _prevSourceReadiness?: boolean;
 
   /**
    * Scan transformations for variable usage and re-process transforms when a variable values change
@@ -94,6 +99,9 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
 
   private activationHandler() {
     const sourceData = this.getSourceData();
+
+    // Without this, a readiness change of a source that has no data yet would not count as a change
+    this._prevSourceReadiness ??= this.isDataReadyToDisplay();
 
     this._subs.add(sourceData.subscribeToState((state) => this.transform(state.data)));
 
@@ -353,12 +361,16 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
     this.state.$data?.bypassIsInViewChanged?.(bypassIsInView);
   }
 
-  private haveAlreadyTransformedData(data: PanelData) {
+  private haveAlreadyTransformedData(data: PanelData, readinessChanged: boolean) {
     if (!this._prevDataFromSource) {
       return false;
     }
 
     if (data === this._prevDataFromSource) {
+      if (readinessChanged) {
+        this.setState({ data: this.state.data });
+      }
+
       return true;
     }
 
@@ -374,6 +386,7 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
         };
 
         const metadataChanged =
+          readinessChanged ||
           currentData.state !== nextData.state ||
           currentData.request?.requestId !== nextData.request?.requestId ||
           currentData.error !== nextData.error ||
@@ -411,6 +424,10 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
         ) => void)
       | null = null;
 
+    const isSourceReady = this.isDataReadyToDisplay();
+    const readinessChanged = this._prevSourceReadiness !== undefined && this._prevSourceReadiness !== isSourceReady;
+    this._prevSourceReadiness = isSourceReady;
+
     // Resolved once for the whole pass and handed to both tiers, rather than re-derived per position.
     const system = data ? this._systemTransformationsFor(data.series) : NO_SYSTEM_TRANSFORMATIONS;
     const transformations = data ? this._withSystemTransformations(system, this.state.transformations) : [];
@@ -429,7 +446,7 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
       // change carrying data it already had - one no-op event per listener, DashboardSceneChangeTracker
       // included. The results stream still emits: subscribers there are tracking source emissions, not
       // state transitions.
-      if (data !== this.state.data) {
+      if (data !== this.state.data || readinessChanged) {
         this.setState({ data });
       }
 
@@ -440,7 +457,7 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
     }
 
     // Skip transform step if we have already transformed this data
-    if (!force && this.haveAlreadyTransformedData(data)) {
+    if (!force && this.haveAlreadyTransformedData(data, readinessChanged)) {
       return;
     }
 

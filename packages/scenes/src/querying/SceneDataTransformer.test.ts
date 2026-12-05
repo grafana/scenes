@@ -28,8 +28,18 @@ import { SceneVariableSet } from '../variables/sets/SceneVariableSet';
 import { TextBoxVariable } from '../variables/variants/TextBoxVariable';
 import { activateFullSceneTree } from '../utils/test/activateFullSceneTree';
 import { SystemTransformationsProvider } from './systemTransformations/systemTransformationTypes';
+import { SceneDataLayerSet } from './SceneDataLayerSet';
+import { TestAnnotationsDataLayer } from './layers/TestDataLayer';
 
 class TestSceneObject extends SceneObjectBase<{}> {}
+
+class TestReadinessDataNode extends SceneDataNode {
+  public isReady = false;
+
+  public isDataReadyToDisplay() {
+    return this.isReady;
+  }
+}
 
 interface TestProviderState extends SceneObjectState {
   child?: SceneDataTransformer;
@@ -858,6 +868,91 @@ describe('SceneDataTransformer', () => {
 
       expect(customTransformerSpy).toHaveBeenCalledTimes(1);
       expect(results).toHaveLength(1);
+    });
+  });
+
+  describe('when the source becomes ready to display without new data', () => {
+    it('publishes when the query is canceled after a result with annotations only', async () => {
+      runRequestMock.mockReturnValueOnce(new Subject<PanelData>());
+
+      const layer = new TestAnnotationsDataLayer({ name: 'Layer' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        $timeRange: new SceneTimeRange(),
+        $data: new SceneDataLayerSet({ layers: [layer] }),
+      });
+      const transformer = new SceneDataTransformer({
+        $data: queryRunner,
+        transformations: [customTransformOperator],
+      });
+
+      transformer.activate();
+      await new Promise((r) => setTimeout(r, 1));
+
+      layer.completeRun();
+      expect(transformer.state.data?.annotations).toHaveLength(1);
+      expect(transformer.isDataReadyToDisplay()).toBe(false);
+
+      const stateUpdates = jest.fn();
+      transformer.subscribeToState(stateUpdates);
+
+      queryRunner.cancelQuery();
+
+      expect(transformer.isDataReadyToDisplay()).toBe(true);
+      expect(stateUpdates).toHaveBeenCalledTimes(1);
+      expect(transformer.state.data?.state).toBe(LoadingState.Done);
+      expect(customTransformerSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('publishes when the source data object is unchanged', () => {
+      const dataNode = new TestReadinessDataNode({ data: sourceDataNode.state.data });
+      const transformer = new SceneDataTransformer({
+        $data: dataNode,
+        transformations: [customTransformOperator],
+      });
+
+      transformer.activate();
+
+      const stateUpdates = jest.fn();
+      transformer.subscribeToState(stateUpdates);
+
+      dataNode.isReady = true;
+      dataNode.setState({ data: dataNode.state.data });
+
+      expect(stateUpdates).toHaveBeenCalledTimes(1);
+      expect(customTransformerSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('publishes when the source has no data', () => {
+      const dataNode = new TestReadinessDataNode({ data: undefined });
+      const transformer = new SceneDataTransformer({ $data: dataNode, transformations: [] });
+
+      transformer.activate();
+
+      const stateUpdates = jest.fn();
+      transformer.subscribeToState(stateUpdates);
+
+      dataNode.isReady = true;
+      dataNode.setState({ data: undefined });
+
+      expect(stateUpdates).toHaveBeenCalledTimes(1);
+    });
+
+    it('publishes when there are no transformations', () => {
+      const dataNode = new TestReadinessDataNode({ data: sourceDataNode.state.data });
+      const transformer = new SceneDataTransformer({ $data: dataNode, transformations: [] });
+
+      transformer.activate();
+
+      const stateUpdates = jest.fn();
+      transformer.subscribeToState(stateUpdates);
+
+      dataNode.setState({ data: dataNode.state.data });
+      expect(stateUpdates).not.toHaveBeenCalled();
+
+      dataNode.isReady = true;
+      dataNode.setState({ data: dataNode.state.data });
+      expect(stateUpdates).toHaveBeenCalledTimes(1);
     });
   });
 
