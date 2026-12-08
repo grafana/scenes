@@ -1,3 +1,4 @@
+import { cloneDeep } from 'lodash';
 import { map, Observable, of, Subject } from 'rxjs';
 
 // Mock crypto.randomUUID for generateOperationId
@@ -34,12 +35,22 @@ import { SceneTimeRangeCompare } from '../components/SceneTimeRangeCompare';
 import { SceneDataLayerSet } from './SceneDataLayerSet';
 import { TestAlertStatesDataLayer, TestAnnotationsDataLayer } from './layers/TestDataLayer';
 import { TestSceneWithRequestEnricher } from '../utils/test/TestSceneWithRequestEnricher';
-import { AdHocFiltersVariable, GROUP_BY_OPERATOR } from '../variables/adhoc/AdHocFiltersVariable';
+import {
+  AdHocFiltersVariable,
+  AdHocFilterWithLabels,
+  GROUP_BY_OPERATOR,
+} from '../variables/adhoc/AdHocFiltersVariable';
 import { GroupByVariable } from '../variables/groupby/GroupByVariable';
 import { emptyPanelData } from '../core/SceneDataNode';
 import { SceneQueryController } from '../behaviors/SceneQueryController';
 import { activateFullSceneTree } from '../utils/test/activateFullSceneTree';
-import { SceneDataQuery, SceneDeactivationHandler, SceneObjectState } from '../core/types';
+import {
+  DataRequestFiltersEnricher,
+  SceneDataQuery,
+  SceneDeactivationHandler,
+  SceneObject,
+  SceneObjectState,
+} from '../core/types';
 import { LocalValueVariable } from '../variables/variants/LocalValueVariable';
 import { SceneObjectBase } from '../core/SceneObjectBase';
 import { ExtraQueryDataProcessor, ExtraQueryDescriptor, ExtraQueryProvider } from './ExtraQueryProvider';
@@ -650,6 +661,285 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
       expect(runRequestCall2[1].filters).toEqual(filtersVar.state.filters);
     });
 
+    describe('when the scene root implements DataRequestFiltersEnricher', () => {
+      class SceneWithFiltersEnricher extends EmbeddedScene implements DataRequestFiltersEnricher {
+        public enrichDataRequestFilters = jest.fn((_source: SceneObject, filters: AdHocFilterWithLabels[]) =>
+          filters.filter((f) => f.key !== 'dropMe')
+        );
+      }
+
+      it('should send the filters returned by the root', async () => {
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const filtersVar = new AdHocFiltersVariable({
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters: [
+            { key: 'A', operator: '=', value: 'B', condition: '' },
+            { key: 'dropMe', operator: '=', value: 'C', condition: '' },
+          ],
+        });
+
+        const scene = new SceneWithFiltersEnricher({
+          $data: queryRunner,
+          $variables: new SceneVariableSet({ variables: [filtersVar] }),
+          body: new SceneCanvasText({ text: 'hello' }),
+        });
+
+        const deactivate = activateFullSceneTree(scene);
+        deactivationHandlers.push(deactivate);
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(scene.enrichDataRequestFilters).toHaveBeenCalledTimes(1);
+        expect(scene.enrichDataRequestFilters).toHaveBeenCalledWith(queryRunner, filtersVar.state.filters);
+        expect(runRequestMock.mock.calls[0][1].filters).toEqual([filtersVar.state.filters[0]]);
+      });
+
+      it('should not call the root when there are no ad hoc filter variables', async () => {
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const scene = new SceneWithFiltersEnricher({
+          $data: queryRunner,
+          body: new SceneCanvasText({ text: 'hello' }),
+        });
+
+        const deactivate = activateFullSceneTree(scene);
+        deactivationHandlers.push(deactivate);
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(scene.enrichDataRequestFilters).not.toHaveBeenCalled();
+        expect(runRequestMock.mock.calls[0][1].filters).toBeUndefined();
+      });
+
+      it('should send an empty list when the root returns []', async () => {
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const filtersVar = new AdHocFiltersVariable({
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters: [{ key: 'A', operator: '=', value: 'B', condition: '' }],
+        });
+
+        const scene = new SceneWithFiltersEnricher({
+          $data: queryRunner,
+          $variables: new SceneVariableSet({ variables: [filtersVar] }),
+          body: new SceneCanvasText({ text: 'hello' }),
+        });
+        scene.enrichDataRequestFilters.mockImplementation(() => []);
+
+        deactivationHandlers.push(activateFullSceneTree(scene));
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(runRequestMock.mock.calls[0][1].filters).toEqual([]);
+      });
+
+      it('should call the root with [] when the ad hoc variable has no filters', async () => {
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const filtersVar = new AdHocFiltersVariable({
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters: [],
+        });
+
+        const scene = new SceneWithFiltersEnricher({
+          $data: queryRunner,
+          $variables: new SceneVariableSet({ variables: [filtersVar] }),
+          body: new SceneCanvasText({ text: 'hello' }),
+        });
+
+        deactivationHandlers.push(activateFullSceneTree(scene));
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(scene.enrichDataRequestFilters).toHaveBeenCalledWith(queryRunner, []);
+        expect(runRequestMock.mock.calls[0][1].filters).toEqual([]);
+      });
+
+      it('should let the root exclude a filter for one source only', async () => {
+        const runnerA = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+        const runnerB = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'B' }],
+        });
+
+        const filters: AdHocFilterWithLabels[] = [
+          { key: 'A', operator: '=', value: 'B', condition: '' },
+          { key: 'dropMe', operator: '=', value: 'C', condition: '' },
+        ];
+        const filtersVar = new AdHocFiltersVariable({
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters,
+        });
+        const filtersBefore = cloneDeep(filtersVar.state.filters);
+
+        const scene = new SceneWithFiltersEnricher({
+          $variables: new SceneVariableSet({ variables: [filtersVar] }),
+          body: new SceneFlexLayout({
+            children: [
+              new SceneFlexItem({ $data: runnerA, body: new SceneCanvasText({ text: 'A' }) }),
+              new SceneFlexItem({ $data: runnerB, body: new SceneCanvasText({ text: 'B' }) }),
+            ],
+          }),
+        });
+        scene.enrichDataRequestFilters.mockImplementation((source, f) =>
+          source === runnerA ? f.filter((filter) => filter.key !== 'dropMe') : f
+        );
+
+        deactivationHandlers.push(activateFullSceneTree(scene));
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        const requestFor = (refId: string) =>
+          runRequestMock.mock.calls.find((call) => call[1].targets[0].refId === refId)![1];
+
+        expect(requestFor('A').filters).toEqual([filters[0]]);
+        expect(requestFor('B').filters).toEqual(filters);
+        expect(filtersVar.state.filters).toEqual(filtersBefore);
+      });
+
+      it('should enrich filters before deduplicating identical dashboard and section filters', async () => {
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const dashboardFilter: AdHocFilterWithLabels<{ owner: string }> = {
+          key: 'job',
+          operator: '=',
+          value: 'prom-a',
+          condition: '',
+          meta: { owner: 'dashboard' },
+        };
+        const sectionFilter: AdHocFilterWithLabels<{ owner: string }> = {
+          ...dashboardFilter,
+          meta: { owner: 'section' },
+        };
+
+        const dashboardFilters = new AdHocFiltersVariable({
+          name: 'filter0',
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters: [dashboardFilter],
+        });
+
+        const sectionFilters = new AdHocFiltersVariable({
+          name: 'filter0',
+          datasource: { uid: 'test-uid' },
+          applyMode: 'auto',
+          filters: [sectionFilter],
+        });
+
+        const scene = new SceneWithFiltersEnricher({
+          $variables: new SceneVariableSet({ variables: [dashboardFilters] }),
+          body: new TestScene({
+            $data: queryRunner,
+            $variables: new SceneVariableSet({ variables: [sectionFilters] }),
+          }),
+        });
+        scene.enrichDataRequestFilters.mockImplementation((_source, filters) =>
+          filters.filter((f) => (f.meta as { owner?: string } | undefined)?.owner !== 'dashboard')
+        );
+
+        deactivationHandlers.push(activateFullSceneTree(scene));
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(scene.enrichDataRequestFilters).toHaveBeenCalledWith(queryRunner, [
+          dashboardFilters.state.filters[0],
+          sectionFilters.state.filters[0],
+        ]);
+        expect(runRequestMock.mock.calls[0][1].filters).toEqual([sectionFilters.state.filters[0]]);
+      });
+
+      it('should not affect group by keys or enrichDataRequest', async () => {
+        class SceneWithBothEnrichers extends SceneWithFiltersEnricher {
+          public enrichDataRequest() {
+            return { app: 'enriched' };
+          }
+        }
+
+        const queryRunner = new SceneQueryRunner({
+          datasource: { uid: 'test-uid' },
+          queries: [{ refId: 'A' }],
+        });
+
+        const filtersVar = new AdHocFiltersVariable({
+          name: 'filters',
+          datasource: { uid: 'test-uid' },
+          filters: [
+            { key: 'A', operator: GROUP_BY_OPERATOR, value: '', condition: '' },
+            { key: 'B', operator: GROUP_BY_OPERATOR, value: '', condition: '' },
+            { key: 'dropMe', operator: '=', value: 'C', condition: '' },
+          ],
+          enableGroupBy: true,
+        });
+
+        const scene = new SceneWithBothEnrichers({
+          $data: queryRunner,
+          $variables: new SceneVariableSet({ variables: [filtersVar] }),
+          body: new SceneCanvasText({ text: 'hello' }),
+        });
+
+        deactivationHandlers.push(activateFullSceneTree(scene));
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        const request = runRequestMock.mock.calls[0][1];
+        expect(request.groupByKeys).toEqual(['A', 'B']);
+        expect(request.app).toBe('enriched');
+        expect(request.filters).toEqual([]);
+      });
+    });
+
+    it('should send adhoc filters unchanged when the scene root does not implement DataRequestFiltersEnricher', async () => {
+      const queryRunner = new SceneQueryRunner({
+        datasource: { uid: 'test-uid' },
+        queries: [{ refId: 'A' }],
+      });
+
+      const filtersVar = new AdHocFiltersVariable({
+        datasource: { uid: 'test-uid' },
+        applyMode: 'auto',
+        filters: [
+          { key: 'A', operator: '=', value: 'B', condition: '' },
+          { key: 'dropMe', operator: '=', value: 'C', condition: '' },
+        ],
+      });
+
+      const scene = new EmbeddedScene({
+        $data: queryRunner,
+        $variables: new SceneVariableSet({ variables: [filtersVar] }),
+        body: new SceneCanvasText({ text: 'hello' }),
+      });
+
+      const deactivate = activateFullSceneTree(scene);
+      deactivationHandlers.push(deactivate);
+
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls[0][1].filters).toEqual(filtersVar.state.filters);
+    });
+
     it('should not pass adhoc filters via request object when applyMode is manual', async () => {
       const queryRunner = new SceneQueryRunner({
         datasource: { uid: 'test-uid' },
@@ -799,9 +1089,6 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
             metadata: { name: 'Scope 1' },
             spec: {
               title: 'Scope 1',
-              type: 'test',
-              description: 'Test scope',
-              category: 'test',
               filters: [{ key: 'cluster', operator: 'equals', value: 'prod' }],
             },
           },
@@ -853,9 +1140,6 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
             metadata: { name: 'Scope 1' },
             spec: {
               title: 'Scope 1',
-              type: 'test',
-              description: 'Test scope',
-              category: 'test',
               filters: [{ key: 'cluster', operator: 'equals', value: 'prod' }],
             },
           },
@@ -1213,6 +1497,162 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
 
       const runRequestCall2 = runRequestMock.mock.calls[1];
       expect(runRequestCall2[1].groupByKeys).toEqual(['C', 'D']);
+    });
+
+    it('should stop passing a default group by dimension once it is dismissed', async () => {
+      const queryRunner = new SceneQueryRunner({
+        datasource: { uid: 'test-uid' },
+        queries: [{ refId: 'A' }],
+      });
+
+      const filtersVar = new AdHocFiltersVariable({
+        name: 'filters',
+        datasource: { uid: 'test-uid' },
+        filters: [],
+        originFilters: [{ key: 'A', operator: GROUP_BY_OPERATOR, value: '', condition: '', origin: 'dashboard' }],
+        enableGroupBy: true,
+      });
+
+      const scene = new EmbeddedScene({
+        $data: queryRunner,
+        $variables: new SceneVariableSet({ variables: [filtersVar] }),
+        body: new SceneCanvasText({ text: 'hello' }),
+      });
+
+      deactivationHandlers.push(activateFullSceneTree(scene));
+
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls[0][1].groupByKeys).toEqual(['A']);
+
+      filtersVar.updateToMatchAll(filtersVar.state.originFilters![0]);
+
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toEqual(2);
+      expect(runRequestMock.mock.calls[1][1].groupByKeys).toBeUndefined();
+    });
+
+    function setupInactiveGroupByScene() {
+      const queryRunner = new SceneQueryRunner({
+        datasource: { uid: 'test-uid' },
+        queries: [{ refId: 'A' }],
+        $timeRange: new SceneTimeRange(),
+      });
+      const filtersVar = new AdHocFiltersVariable({
+        name: 'filters',
+        datasource: { uid: 'test-uid' },
+        filters: [],
+        originFilters: [{ key: 'A', operator: GROUP_BY_OPERATOR, value: '', condition: '', origin: 'dashboard' }],
+        enableGroupBy: true,
+      });
+      const variables = new SceneVariableSet({ variables: [filtersVar] });
+      // On the body rather than the scene's own $data, which scene activation would keep active.
+      const scene = new EmbeddedScene({
+        $variables: variables,
+        body: new SceneCanvasText({ text: 'x', $data: queryRunner }),
+      });
+      deactivationHandlers.push(scene.activate());
+      return { queryRunner, filtersVar };
+    }
+
+    it('does not re-run on reactivation when nothing changed while inactive', async () => {
+      const { queryRunner } = setupInactiveGroupByScene();
+      const deactivateRunner = queryRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+
+      deactivateRunner();
+      deactivationHandlers.push(queryRunner.activate());
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toEqual(1);
+    });
+
+    it('re-runs on reactivation when a default group by was dismissed while inactive', async () => {
+      const { queryRunner, filtersVar } = setupInactiveGroupByScene();
+      const deactivateRunner = queryRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls[0][1].groupByKeys).toEqual(['A']);
+
+      deactivateRunner();
+      filtersVar.updateToMatchAll(filtersVar.state.originFilters![0]);
+      deactivationHandlers.push(queryRunner.activate());
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toEqual(2);
+      expect(runRequestMock.mock.calls[1][1].groupByKeys).toBeUndefined();
+    });
+
+    it('re-runs a cloned runner on reactivation when its cloned variable dismissed a group by while inactive', async () => {
+      const { queryRunner } = setupInactiveGroupByScene();
+      const deactivateRunner = queryRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+      deactivateRunner();
+
+      const scene = queryRunner.parent!.parent as EmbeddedScene;
+      const clonedScene = scene.clone();
+      const clonedRunner = (clonedScene.state.body as SceneCanvasText).state.$data as SceneQueryRunner;
+      const clonedVar = clonedScene.state.$variables!.state.variables[0] as AdHocFiltersVariable;
+      deactivationHandlers.push(clonedScene.activate());
+
+      const deactivateClone = clonedRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+      deactivateClone();
+      const requestsBefore = runRequestMock.mock.calls.length;
+
+      clonedVar.updateToMatchAll(clonedVar.state.originFilters![0]);
+      deactivationHandlers.push(clonedRunner.activate());
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toEqual(requestsBefore + 1);
+      expect(runRequestMock.mock.calls[requestsBefore][1].groupByKeys).toBeUndefined();
+    });
+
+    it('checks the applied ad hoc variable on reactivation when a closer one shares its name', async () => {
+      const queryRunner = new SceneQueryRunner({
+        datasource: { uid: 'test-uid' },
+        queries: [{ refId: 'A' }],
+        $timeRange: new SceneTimeRange(),
+      });
+      const filtersVar = new AdHocFiltersVariable({
+        name: 'filters',
+        datasource: { uid: 'test-uid' },
+        filters: [],
+        originFilters: [{ key: 'A', operator: GROUP_BY_OPERATOR, value: '', condition: '', origin: 'dashboard' }],
+        enableGroupBy: true,
+      });
+      // Not applied to the runner's queries, but it's what a lookup by name from the runner returns.
+      const manualVar = new AdHocFiltersVariable({
+        name: 'filters',
+        applyMode: 'manual',
+        datasource: { uid: 'test-uid' },
+        filters: [{ key: 'env', operator: '=', value: 'prod', condition: '' }],
+      });
+      const scene = new EmbeddedScene({
+        $variables: new SceneVariableSet({ variables: [filtersVar] }),
+        body: new SceneFlexLayout({
+          $variables: new SceneVariableSet({ variables: [manualVar] }),
+          children: [new SceneFlexItem({ body: new SceneCanvasText({ text: 'x', $data: queryRunner }) })],
+        }),
+      });
+      deactivationHandlers.push(scene.activate());
+
+      let deactivateRunner = queryRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls[0][1].groupByKeys).toEqual(['A']);
+
+      deactivateRunner();
+      deactivateRunner = queryRunner.activate();
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toEqual(1);
+
+      deactivateRunner();
+      filtersVar.updateToMatchAll(filtersVar.state.originFilters![0]);
+      deactivationHandlers.push(queryRunner.activate());
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toEqual(2);
+      expect(runRequestMock.mock.calls[1][1].groupByKeys).toBeUndefined();
     });
 
     it('should not pass group by dimensions when enableGroupBy is false', async () => {
@@ -2914,6 +3354,47 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
       expect(stateUpdates).toHaveLength(1);
     });
 
+    it('should not subscribe to or activate data layers that are not visible to it', async () => {
+      class HiddenDataLayerSet extends SceneDataLayerSet {
+        public isVisibleTo() {
+          return false;
+        }
+      }
+
+      const hiddenLayer = new TestAnnotationsDataLayer({ name: 'Hidden layer' });
+      const visibleLayer = new TestAnnotationsDataLayer({ name: 'Visible layer' });
+      const hiddenSet = new HiddenDataLayerSet({ layers: [hiddenLayer] });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A' }],
+        $timeRange: new SceneTimeRange(),
+      });
+
+      new SceneFlexLayout({
+        $data: new SceneDataLayerSet({ layers: [visibleLayer] }),
+        children: [
+          new SceneFlexLayout({
+            $data: hiddenSet,
+            children: [new SceneFlexItem({ $data: queryRunner, body: new SceneCanvasText({ text: 'Test' }) })],
+          }),
+        ],
+      });
+
+      queryRunner.activate();
+
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(hiddenSet.isActive).toBe(false);
+      expect(hiddenLayer.isActive).toBe(false);
+      expect(visibleLayer.isActive).toBe(true);
+
+      hiddenLayer.completeRun();
+      expect(queryRunner.state.data?.annotations).toHaveLength(0);
+
+      visibleLayer.completeRun();
+      expect(queryRunner.state.data?.annotations).toHaveLength(1);
+      expect(queryRunner.state.data?.annotations?.[0].fields[1].values).toEqual(['Visible layer: Test annotation']);
+    });
+
     describe('canceling queries', () => {
       it('should unsubscribe from data layers when query is canceled', async () => {
         const layer1 = new TestAnnotationsDataLayer({ name: 'Layer 1' });
@@ -3668,7 +4149,7 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
         await new Promise((r) => setTimeout(r, 1));
         expect(queryRunner.state.data?.alertState).toMatchInlineSnapshot(`
           {
-            "dashboardId": 1,
+            "dashboardUID": "1",
             "id": 1,
             "panelId": 123,
             "state": "alerting",
@@ -3712,9 +4193,6 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
             metadata: { name: 'Scope 1' },
             spec: {
               title: 'Scope 1',
-              type: 'test',
-              description: 'Test scope',
-              category: 'test',
               filters: [],
             },
           },
@@ -3737,7 +4215,6 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
         metadata: { name: 'Scope 1' },
         spec: {
           title: 'Scope 1',
-          type: 'test',
         },
       });
     });

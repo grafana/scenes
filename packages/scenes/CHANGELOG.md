@@ -1,3 +1,197 @@
+# v9.3.0 (Mon Nov 16 2026)
+
+#### 🚀 Enhancement
+
+- SceneQueryRunner: Let the scene root adjust ad hoc filters per request [#1671](https://github.com/grafana/scenes/pull/1671) ([@samjewell](https://github.com/samjewell))
+
+#### 🐛 Bug Fix
+
+- Dependencies: Bump plugin-compat to 0.11.0 [#1718](https://github.com/grafana/scenes/pull/1718) ([@leventebalogh](https://github.com/leventebalogh))
+- Annotations: Support lazily resolved transformers [#1683](https://github.com/grafana/scenes/pull/1683) ([@leventebalogh](https://github.com/leventebalogh))
+- VizPanel: Show the alert state as a bell instead of a heart [#1713](https://github.com/grafana/scenes/pull/1713) ([@dhalachliyski](https://github.com/dhalachliyski))
+
+#### Authors: 3
+
+- Deyan Halachliyski ([@dhalachliyski](https://github.com/dhalachliyski))
+- Levente Balogh ([@leventebalogh](https://github.com/leventebalogh))
+- Sam Jewell ([@samjewell](https://github.com/samjewell))
+
+---
+
+# v9.2.2 (Wed Nov 04 2026)
+
+#### 🐛 Bug Fix
+
+- AdHocFilters: Stop using getDataSourceSrv in patched getAdhocFilters [#1706](https://github.com/grafana/scenes/pull/1706) ([@leventebalogh](https://github.com/leventebalogh))
+- Datasources: Use async data source APIs from plugin-compat [#1705](https://github.com/grafana/scenes/pull/1705) ([@leventebalogh](https://github.com/leventebalogh))
+
+#### 🏠 Internal
+
+- Variables: Use async data source list API in DataSourceVariable [#1707](https://github.com/grafana/scenes/pull/1707) ([@leventebalogh](https://github.com/leventebalogh))
+
+#### Authors: 1
+
+- Levente Balogh ([@leventebalogh](https://github.com/leventebalogh))
+
+---
+
+# v9.2.1 (Mon Nov 02 2026)
+
+#### 🐛 Bug Fix
+
+- fix(guards): remove type imports to prevent conflicts [#1710](https://github.com/grafana/scenes/pull/1710) ([@jackw](https://github.com/jackw))
+
+#### Authors: 1
+
+- Jack Westbrook ([@jackw](https://github.com/jackw))
+
+---
+
+# v9.2.0 (Fri Oct 30 2026)
+
+#### 🚀 Enhancement
+
+- sceneUtils: directly export helpers [#1704](https://github.com/grafana/scenes/pull/1704) ([@jackw](https://github.com/jackw))
+
+#### Authors: 1
+
+- Jack Westbrook ([@jackw](https://github.com/jackw))
+
+---
+
+# v9.1.2 (Thu Oct 29 2026)
+
+#### 🐛 Bug Fix
+
+- Data layers: Let layers opt out per consumer and always clear results on disable [#1664](https://github.com/grafana/scenes/pull/1664) ([@harisrozajac](https://github.com/harisrozajac))
+
+#### Authors: 1
+
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+
+---
+
+# v9.1.1 (Thu Oct 29 2026)
+
+#### 🐛 Bug Fix
+
+- VizPanel: Don't clear field values of a previous panel when the renderer is reused [#1700](https://github.com/grafana/scenes/pull/1700) ([@gelicia](https://github.com/gelicia))
+
+#### Authors: 1
+
+- Kristina ([@gelicia](https://github.com/gelicia))
+
+---
+
+# v9.1.0 (Tue Oct 27 2026)
+
+#### 🚀 Enhancement
+
+- VizPanel: Pass the fit-content max height to the panel [#1698](https://github.com/grafana/scenes/pull/1698) ([@adela-almasan](https://github.com/adela-almasan))
+
+#### Authors: 1
+
+- Adela Almasan ([@adela-almasan](https://github.com/adela-almasan))
+
+---
+
+# v9.0.0 (Fri Oct 23 2026)
+
+#### 💥 Breaking Change
+
+- Deps: Require Grafana >=12.4 and update to latest 12.x [#1569](https://github.com/grafana/scenes/pull/1569) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### Authors: 1
+
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+
+---
+
+# v8.22.0 (Thu Oct 15 2026)
+
+#### 🚀 Enhancement
+
+- Filters: Allows All interpolation and fixes groupBy dismissal bug [#1673](https://github.com/grafana/scenes/pull/1673) ([@mdvictor](https://github.com/mdvictor))
+
+#### 🐛 Bug Fix
+
+- Preserve runtime transformation source values during panel cleanup [#1655](https://github.com/grafana/scenes/pull/1655) ([@fastfrwrd](https://github.com/fastfrwrd))
+
+#### Authors: 2
+
+- Paul Marbach ([@fastfrwrd](https://github.com/fastfrwrd))
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
+# v8.21.2 (Tue Oct 13 2026)
+
+#### 🐛 Bug Fix
+
+- I18n: Download translations from Crowdin [#1680](https://github.com/grafana/scenes/pull/1680) ([@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot]))
+
+#### Authors: 1
+
+- [@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot])
+
+---
+
+# v8.21.1 (Mon Oct 12 2026)
+
+#### 🐛 Bug Fix
+
+- AdHocFilters: Add test ids to the filters combobox and fix duplicate group by input id [#1684](https://github.com/grafana/scenes/pull/1684) ([@mdvictor](https://github.com/mdvictor))
+- I18n: Download translations from Crowdin [#1678](https://github.com/grafana/scenes/pull/1678) ([@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot]))
+
+#### Authors: 2
+
+- [@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot])
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
+# v8.21.0 (Tue Oct 06 2026)
+
+#### 🚀 Enhancement
+
+- Macros: Add ${__theme} macro for theme tokens [#1672](https://github.com/grafana/scenes/pull/1672) ([@adela-almasan](https://github.com/adela-almasan))
+
+#### Authors: 1
+
+- Adela Almasan ([@adela-almasan](https://github.com/adela-almasan))
+
+---
+
+# v8.20.1 (Wed Sep 30 2026)
+
+#### 🐛 Bug Fix
+
+- Chore: update adhoc filter styles [#1668](https://github.com/grafana/scenes/pull/1668) ([@ashharrison90](https://github.com/ashharrison90))
+
+#### Authors: 1
+
+- Ashley Harrison ([@ashharrison90](https://github.com/ashharrison90))
+
+---
+
+# v8.20.0 (Wed Sep 30 2026)
+
+#### 🚀 Enhancement
+
+- VizPanel: Runtime transformations API [#1651](https://github.com/grafana/scenes/pull/1651) ([@gtk-grafana](https://github.com/gtk-grafana) [@fastfrwrd](https://github.com/fastfrwrd))
+
+#### 🐛 Bug Fix
+
+- Adhoc filters: Use component height theme token [#1665](https://github.com/grafana/scenes/pull/1665) ([@ashharrison90](https://github.com/ashharrison90))
+
+#### Authors: 3
+
+- Ashley Harrison ([@ashharrison90](https://github.com/ashharrison90))
+- Galen Kistler ([@gtk-grafana](https://github.com/gtk-grafana))
+- Paul Marbach ([@fastfrwrd](https://github.com/fastfrwrd))
+
+---
+
 # v8.19.0 (Thu Sep 24 2026)
 
 #### 🚀 Enhancement
