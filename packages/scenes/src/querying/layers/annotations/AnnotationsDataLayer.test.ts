@@ -12,6 +12,7 @@ import {
 import { AnnotationQuery, LoadingState } from '@grafana/schema';
 import { map, Observable, of } from 'rxjs';
 import { SceneFlexLayout } from '../../../components/layout/SceneFlexLayout';
+import { SceneObjectBase } from '../../../core/SceneObjectBase';
 import { SceneTimeRange } from '../../../core/SceneTimeRange';
 import { SceneVariableSet } from '../../../variables/sets/SceneVariableSet';
 import { TestScene } from '../../../variables/TestScene';
@@ -402,6 +403,35 @@ describe.each(['11.1.2', '11.1.1'])('AnnotationsDataLayer', (v) => {
 
         // Should execute query a second time
         expect(runRequestMock.mock.calls.length).toBe(2);
+      });
+    });
+
+    describe('With render before activation', () => {
+      beforeAll(() => (SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = true));
+      afterAll(() => (SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = false));
+
+      it('Should execute query when the layer activates before the scene and variables complete synchronously', async () => {
+        const variable = new TestVariable({ name: 'A', value: '', query: 'A.*', delayMs: 0 });
+        const layer = new AnnotationsDataLayer({
+          name: 'Test layer',
+          query: { name: 'Test', enable: true, iconColor: 'red', theActualQuery: '$A' },
+        });
+
+        const scene = new SceneFlexLayout({
+          $variables: new SceneVariableSet({ variables: [variable] }),
+          $timeRange: new SceneTimeRange(),
+          $data: new SceneDataLayerSet({ layers: [layer] }),
+          children: [],
+        });
+
+        // The annotation toggle renders the layer, so it activates before the scene
+        layer.activate();
+        scene.activate();
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        expect(runRequestMock).toHaveBeenCalledTimes(1);
+        expect(layer.state.data?.state).toBe(LoadingState.Done);
       });
     });
   });
