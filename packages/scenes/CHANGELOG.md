@@ -1,3 +1,15 @@
+# v9.3.2 (Tue Dec 08 2026)
+
+#### 🐛 Bug Fix
+
+- VariableDependencyConfig: Find variables behind double quoted bracket paths [#1731](https://github.com/grafana/scenes/pull/1731) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
 # v9.3.1 (Tue Dec 08 2026)
 
 #### 🐛 Bug Fix
