@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, isPlainObject } from 'lodash';
 import {
   CustomTransformOperator,
   DataFrame,
@@ -578,20 +578,13 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
       return transformations;
     }
 
-    // Custom transform operators (bare or in object form) hold functions that a JSON round-trip would drop
+    // Custom transform operators (bare or in object form) are runtime defined, there is nothing to interpolate in them
     const isInterpolatable = (t: DataTransformerConfig | CustomTransformerDefinition) =>
       typeof t === 'object' && !('operator' in t);
 
-    // If all transformations are config objects we can interpolate them all at once
-    if (transformations.every(isInterpolatable)) {
-      return JSON.parse(sceneGraph.interpolate(this, JSON.stringify(transformations), data.request?.scopedVars));
-    }
+    const interpolate = (value: string) => sceneGraph.interpolate(this, value, data.request?.scopedVars);
 
-    return transformations.map((t) => {
-      return isInterpolatable(t)
-        ? JSON.parse(sceneGraph.interpolate(this, JSON.stringify(t), data.request?.scopedVars))
-        : t;
-    });
+    return transformations.map((t) => (isInterpolatable(t) ? interpolateStrings(t, interpolate) : t));
   }
 
   private _filterAndPrepareTransformationsByTopic(
@@ -602,4 +595,29 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
       .filter(transformationFilter)
       .map((transformation) => ('operator' in transformation ? transformation.operator : transformation));
   }
+}
+
+/**
+ * Interpolates every string in a config, keys included. Each string is interpolated on its own because a formatted
+ * value can hold characters that are not valid inside a JSON string, like the `\.` the regex format gives a dot.
+ */
+function interpolateStrings<T>(value: T, interpolate: (value: string) => string): T {
+  if (typeof value === 'string') {
+    return interpolate(value) as T;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => interpolateStrings(item, interpolate)) as T;
+  }
+
+  if (isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+        interpolate(key),
+        interpolateStrings(item, interpolate),
+      ])
+    ) as T;
+  }
+
+  return value;
 }

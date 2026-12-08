@@ -1079,6 +1079,51 @@ describe('SceneDataTransformer', () => {
       options: 'annotation-transformation-New Text Variable Value',
     });
   });
+  describe('variable interpolation with values that are not JSON safe', () => {
+    const setup = (variableValue: string, options: Record<string, unknown>) => {
+      const transformationNode = new SceneDataTransformer({
+        transformations: [{ ...transformer1config, options }],
+      });
+
+      const scene = new SceneFlexLayout({
+        $data: sourceDataNode,
+        $variables: new SceneVariableSet({
+          variables: [new TextBoxVariable({ name: 'myVariable', value: variableValue })],
+        }),
+        children: [new SceneFlexItem({ body: new TestSceneObject({ $data: transformationNode }) })],
+      });
+
+      activateFullSceneTree(scene);
+    };
+
+    it.each([
+      ['a regex escaped dot', 'hello.', '${myVariable:regex}a', 'hello\\.a'],
+      ['a regex escaped backslash', 'a\\b', '${myVariable:regex}', 'a\\\\b'],
+      ['a double quote', 'say "hi"', '$myVariable', 'say "hi"'],
+      ['a backslash', 'C:\\temp', '$myVariable', 'C:\\temp'],
+      ['a newline', 'one\ntwo', '$myVariable', 'one\ntwo'],
+    ])('interpolates %s into a transformation option', (_, variableValue, template, expected) => {
+      setup(variableValue, { nested: { renameByName: { mediaType: template } }, list: [template] });
+
+      expect(transformerSpy).toHaveBeenLastCalledWith({
+        nested: { renameByName: { mediaType: expected } },
+        list: [expected],
+      });
+    });
+
+    it('interpolates variables in option keys', () => {
+      setup('hello.', { renameByName: { '${myVariable:regex}': 'renamed' } });
+
+      expect(transformerSpy).toHaveBeenLastCalledWith({ renameByName: { 'hello\\.': 'renamed' } });
+    });
+
+    it('leaves non string option values untouched', () => {
+      setup('hello.', { count: 3, enabled: true, empty: null, text: '$myVariable' });
+
+      expect(transformerSpy).toHaveBeenLastCalledWith({ count: 3, enabled: true, empty: null, text: 'hello.' });
+    });
+  });
+
   describe('variable interpolation with custom transform operators', () => {
     function buildScene(transformations: Array<DataTransformerConfig | CustomTransformerDefinition>) {
       const transformationNode = new SceneDataTransformer({ transformations });
