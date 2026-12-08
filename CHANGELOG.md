@@ -1,3 +1,16 @@
+# v9.3.1 (Tue Dec 08 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - SceneDataTransformer: Fix regex-formatted variables breaking transformations [#1730](https://github.com/grafana/scenes/pull/1730) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
 # v9.3.0 (Mon Nov 16 2026)
 
 #### 🚀 Enhancement
