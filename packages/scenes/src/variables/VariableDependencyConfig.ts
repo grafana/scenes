@@ -178,7 +178,8 @@ export class VariableDependencyConfig<TState extends SceneObjectState> implement
   private extractVariablesFrom(value: unknown) {
     VARIABLE_REGEX.lastIndex = 0;
 
-    const stringToCheck = typeof value !== 'string' ? safeStringifyValue(value) : value;
+    // JSON escapes the quotes in a bracket path like `${filters["env"]}`, which VARIABLE_REGEX would then not match
+    const stringToCheck = typeof value !== 'string' ? safeStringifyValue(value).replace(/\\"/g, '"') : value;
 
     const matches = stringToCheck.matchAll(VARIABLE_REGEX);
     if (!matches) {
