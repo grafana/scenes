@@ -1144,7 +1144,7 @@ describe('SceneDataTransformer', () => {
     const configWithVariable = { ...transformer1config, options: { options: '$myVariable' } };
 
     it('does not drop object form custom transformer operators', () => {
-      // JSON stringifying the object form alongside the configs would drop `operator`
+      // Interpolation has to hand the object form on with its operator intact, on every pass
       const { consumer, textVar } = buildScene([configWithVariable, customAnnotationTransformOperator]);
 
       expect(transformerSpy).toHaveBeenLastCalledWith({ options: 'Text Variable Value' });
