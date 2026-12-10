@@ -117,5 +117,21 @@ describe('ConstantVariable', () => {
       expect(varA.state.error).toBe('Variable A is referencing itself');
       expect(varB.state.issuedQuery).toBe('B.ACME $A.*');
     });
+
+    it('Should not set an error for an array value, which is returned without interpolation', () => {
+      const varA = new ConstantVariable({
+        name: 'A',
+        value: ['$A', 'x'],
+      });
+
+      const scene = new TestScene({
+        $variables: new SceneVariableSet({ variables: [varA] }),
+      });
+
+      scene.activate();
+
+      expect(varA.state.error).toBeUndefined();
+      expect(varA.getValue()).toEqual(['$A', 'x']);
+    });
   });
 });

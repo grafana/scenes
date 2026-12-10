@@ -65,6 +65,6 @@ export class ConstantVariable
   }
 
   private _isReferencingItself(): boolean {
-    return this._variableDependency.hasDependencyOn(this.state.name);
+    return typeof this.state.value === 'string' && this._variableDependency.hasDependencyOn(this.state.name);
   }
 }
