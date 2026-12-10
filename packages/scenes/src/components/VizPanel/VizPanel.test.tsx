@@ -445,8 +445,13 @@ describe('VizPanel', () => {
           })
       );
 
+      const prevUnit = panel.state.fieldConfig.defaults.unit;
+      expect(prevUnit).not.toBe('percent');
+
       nextPlugin.onPanelTypeChanged = (panelModel) => {
+        expect(panel.state.fieldConfig.defaults.unit).toBe(prevUnit);
         panelModel.fieldConfig.defaults.unit = 'percent';
+        expect(panel.state.fieldConfig.defaults.unit).toBe(prevUnit);
         return { showThresholds: true };
       };
 
