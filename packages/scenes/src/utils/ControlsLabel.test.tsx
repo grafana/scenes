@@ -5,14 +5,35 @@ import React from 'react';
 import { ControlsLabel } from './ControlsLabel';
 
 describe('ControlsLabel', () => {
-  it('overlays the loading indicator out of flow in horizontal layout', () => {
-    render(<ControlsLabel label="Environment" isLoading />);
+  it('reserves a fixed inline loading slot in horizontal layout without covering label content', () => {
+    const { container, rerender } = render(
+      <ControlsLabel label="Environment" description="Target environment" suffix={<span>ext</span>} isLoading={false} />
+    );
 
-    const indicatorWrapper = screen.getByLabelText(selectors.components.LoadingIndicator.icon);
-    const styles = window.getComputedStyle(indicatorWrapper);
-    expect(styles.position).toBe('absolute');
-    expect(styles.right).toBe('0px');
-    expect(indicatorWrapper.style.marginLeft).toBe('');
+    expect(screen.queryByLabelText(selectors.components.LoadingIndicator.icon)).not.toBeInTheDocument();
+    const labelEl = container.querySelector('label')!;
+    const placeholderSlot = labelEl.querySelector(':scope > div[aria-hidden="true"]') as HTMLElement;
+    expect(placeholderSlot).toBeInTheDocument();
+    const idleSlotClass = placeholderSlot.className;
+    const idleSlotStyles = window.getComputedStyle(placeholderSlot);
+    expect(idleSlotStyles.position).not.toBe('absolute');
+    expect(idleSlotStyles.width).toBe(idleSlotStyles.height);
+
+    rerender(
+      <ControlsLabel label="Environment" description="Target environment" suffix={<span>ext</span>} isLoading={true} />
+    );
+
+    const activeSlot = screen.getByLabelText(selectors.components.LoadingIndicator.icon);
+    expect(labelEl.querySelector(':scope > div[aria-hidden="true"]')).not.toBeInTheDocument();
+    expect(activeSlot.className).toBe(idleSlotClass);
+    expect(window.getComputedStyle(activeSlot).position).not.toBe('absolute');
+    expect(screen.getByText('Environment')).toBeVisible();
+    expect(screen.getByText('ext')).toBeVisible();
+  });
+
+  it('does not reserve a loading slot when isLoading is omitted on static horizontal labels', () => {
+    const { container } = render(<ControlsLabel label="Static" />);
+    expect(container.querySelector('label')!.querySelector(':scope > div[aria-hidden="true"]')).not.toBeInTheDocument();
   });
 
   it('keeps inline spacing in vertical layout and invokes onCancel when clicked', () => {

@@ -26,11 +26,12 @@ export function ControlsLabel(props: ControlsLabelProps) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const isVertical = props.layout === 'vertical';
+  const reserveHorizontalLoadingSlot = !isVertical && props.isLoading !== undefined;
 
   const loadingIndicator = Boolean(props.isLoading) ? (
     <div
-      className={isVertical ? undefined : styles.horizontalLoading}
-      style={isVertical ? { marginLeft: theme.spacing(1), marginTop: '-1px' } : undefined}
+      className={isVertical ? undefined : styles.horizontalLoadingSlot}
+      style={isVertical ? { marginLeft: theme.spacing(1), marginTop: '-1px' } : { marginTop: '-1px' }}
       aria-label={selectors.components.LoadingIndicator.icon}
     >
       <LoadingIndicator
@@ -41,6 +42,8 @@ export function ControlsLabel(props: ControlsLabelProps) {
         }}
       />
     </div>
+  ) : reserveHorizontalLoadingSlot ? (
+    <div className={styles.horizontalLoadingSlot} aria-hidden="true" />
   ) : null;
 
   let errorIndicator = null;
@@ -139,16 +142,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
   normalIcon: css({
     color: theme.colors.text.secondary,
   }),
-  // Overlaid at the right edge of horizontal labels so toggling isLoading does not change label width
-  horizontalLoading: css({
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    display: 'flex',
+  // Reserve fixed inline space for async horizontal labels so toggling isLoading neither shifts layout nor covers text
+  horizontalLoadingSlot: css({
+    display: 'inline-flex',
     alignItems: 'center',
-    padding: theme.spacing(0, 0.5),
-    background: 'inherit',
-    borderRadius: 'inherit',
+    justifyContent: 'center',
+    width: theme.spacing(1.5),
+    height: theme.spacing(1.5),
+    flexShrink: 0,
   }),
 });
