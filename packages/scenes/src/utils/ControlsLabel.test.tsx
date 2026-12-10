@@ -31,7 +31,18 @@ describe('ControlsLabel', () => {
     expect(screen.getByText('ext')).toBeVisible();
   });
 
-  it('does not reserve a loading slot when isLoading is omitted on static horizontal labels', () => {
+  it('reserves the slot on initial render when onCancel is provided even before isLoading is set', () => {
+    const { container, rerender } = render(<ControlsLabel label="Environment" onCancel={jest.fn()} />);
+
+    const labelEl = container.querySelector('label')!;
+    const initialSlot = labelEl.querySelector(':scope > div[aria-hidden="true"]') as HTMLElement;
+    expect(initialSlot).toBeInTheDocument();
+
+    rerender(<ControlsLabel label="Environment" isLoading onCancel={jest.fn()} />);
+    expect(screen.getByLabelText(selectors.components.LoadingIndicator.icon).className).toBe(initialSlot.className);
+  });
+
+  it('does not reserve a loading slot when isLoading and onCancel are omitted on static horizontal labels', () => {
     const { container } = render(<ControlsLabel label="Static" />);
     expect(container.querySelector('label')!.querySelector(':scope > div[aria-hidden="true"]')).not.toBeInTheDocument();
   });

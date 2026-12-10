@@ -26,7 +26,7 @@ export function ControlsLabel(props: ControlsLabelProps) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const isVertical = props.layout === 'vertical';
-  const reserveHorizontalLoadingSlot = !isVertical && props.isLoading !== undefined;
+  const reserveHorizontalLoadingSlot = !isVertical && (props.isLoading !== undefined || Boolean(props.onCancel));
 
   const loadingIndicator = Boolean(props.isLoading) ? (
     <div
