@@ -250,6 +250,65 @@ describe('SceneVariableList', () => {
     });
   });
 
+  describe('When a variable completes before an ancestor of an active dependent is active (RENDER_BEFORE_ACTIVATION = true)', () => {
+    beforeAll(() => (SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = true));
+    afterAll(() => (SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = false));
+
+    it('Should notify a dependent below a $behaviors object that activates after $variables', () => {
+      const A = new TestVariable({ name: 'A', query: 'A.*', value: '', text: '', options: [], delayMs: 0 });
+      const dependent = new TestObjectWithVariableDependency({ title: '$A' });
+      const container = new TestScene({ nested: dependent });
+
+      const scene = new TestScene({
+        $timeRange: new SceneTimeRange(),
+        $variables: new SceneVariableSet({ variables: [A] }),
+        $behaviors: [container],
+      });
+
+      // The dependent mounts before its ancestors, the variable then completes synchronously
+      // inside $variables.activate(), before the scene activates its $behaviors
+      dependent.activate();
+      scene.activate();
+
+      expect(container.isActive).toBe(true);
+      expect(dependent.state.didSomethingCount).toBe(1);
+    });
+
+    it('Should notify a dependent below a container that is not active yet', () => {
+      const A = new TestVariable({ name: 'A', query: 'A.*', value: '', text: '', options: [], delayMs: 0 });
+      const dependent = new TestObjectWithVariableDependency({ title: '$A' });
+      const container = new TestScene({ nested: dependent });
+
+      const scene = new TestScene({
+        $timeRange: new SceneTimeRange(),
+        $variables: new SceneVariableSet({ variables: [A] }),
+        nested: container,
+      });
+
+      dependent.activate();
+      scene.activate();
+
+      expect(container.isActive).toBe(false);
+      expect(dependent.state.didSomethingCount).toBe(1);
+    });
+
+    it('Should not notify inactive dependents', () => {
+      const A = new TestVariable({ name: 'A', query: 'A.*', value: '', text: '', options: [], delayMs: 0 });
+      const dependent = new TestObjectWithVariableDependency({ title: '$A' });
+
+      const scene = new TestScene({
+        $timeRange: new SceneTimeRange(),
+        $variables: new SceneVariableSet({ variables: [A] }),
+        nested: new TestScene({ nested: dependent }),
+      });
+
+      scene.activate();
+
+      expect(dependent.isActive).toBe(false);
+      expect(dependent.state.didSomethingCount).toBe(0);
+    });
+  });
+
   describe('When activated with variables update at the same time', () => {
     it('Should not start variables multiple times', async () => {
       const A = new TestVariable({ name: 'A', query: 'A.*', value: '', text: '', options: [] });
