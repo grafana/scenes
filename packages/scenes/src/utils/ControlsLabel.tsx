@@ -29,7 +29,8 @@ export function ControlsLabel(props: ControlsLabelProps) {
 
   const loadingIndicator = Boolean(props.isLoading) ? (
     <div
-      style={{ marginLeft: theme.spacing(1), marginTop: '-1px' }}
+      className={isVertical ? undefined : styles.horizontalLoading}
+      style={isVertical ? { marginLeft: theme.spacing(1), marginTop: '-1px' } : undefined}
       aria-label={selectors.components.LoadingIndicator.icon}
     >
       <LoadingIndicator
@@ -137,5 +138,17 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   normalIcon: css({
     color: theme.colors.text.secondary,
+  }),
+  // Overlaid at the right edge of horizontal labels so toggling isLoading does not change label width
+  horizontalLoading: css({
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    display: 'flex',
+    alignItems: 'center',
+    padding: theme.spacing(0, 0.5),
+    background: 'inherit',
+    borderRadius: 'inherit',
   }),
 });
