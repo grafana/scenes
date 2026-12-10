@@ -1,3 +1,5 @@
+import { lastValueFrom } from 'rxjs';
+
 import { TestScene } from '../TestScene';
 import { SceneVariableSet } from '../sets/SceneVariableSet';
 import { ConstantVariable } from './ConstantVariable';
@@ -89,6 +91,31 @@ describe('ConstantVariable', () => {
 
       expect(varA.state.error).toBeUndefined();
       expect(varA.getValue()).toBe('ACME');
+    });
+
+    it('Should set an error and update dependents when the value is changed to reference the variable', async () => {
+      const varA = new ConstantVariable({
+        name: 'A',
+        value: 'ACME',
+      });
+      const varB = new TestVariable({
+        name: 'B',
+        query: 'B.$A.*',
+        delayMs: 0,
+      });
+
+      const scene = new TestScene({
+        $variables: new SceneVariableSet({ variables: [varA, varB] }),
+      });
+
+      scene.activate();
+      expect(varB.state.issuedQuery).toBe('B.ACME.*');
+
+      varA.setState({ value: 'ACME $A' });
+      await lastValueFrom(varA.validateAndUpdate());
+
+      expect(varA.state.error).toBe('Variable A is referencing itself');
+      expect(varB.state.issuedQuery).toBe('B.ACME $A.*');
     });
   });
 });

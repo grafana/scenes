@@ -1,4 +1,4 @@
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { sceneGraph } from '../../core/sceneGraph';
 import { VariableDependencyConfig } from '../VariableDependencyConfig';
@@ -38,12 +38,11 @@ export class ConstantVariable
    * This function is called on when SceneVariableSet is activated or when a dependency changes.
    */
   public validateAndUpdate(): Observable<ValidateAndUpdateResult> {
-    if (this._isReferencingItself()) {
-      return throwError(() => new Error(`Variable ${this.state.name} is referencing itself`));
-    }
+    // Reported in state instead of thrown, so callers outside SceneVariableSet (e.g. an edit form) still notify dependents
+    const error = this._isReferencingItself() ? `Variable ${this.state.name} is referencing itself` : undefined;
 
-    if (this.state.error) {
-      this.setState({ error: undefined });
+    if (this.state.error !== error) {
+      this.setState({ error });
     }
 
     const newValue = this.getValue();
