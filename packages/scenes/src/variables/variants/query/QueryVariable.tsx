@@ -69,6 +69,7 @@ export class QueryVariable extends MultiValueVariable<QueryVariableState> {
       regexApplyTo: 'value',
       refresh: VariableRefresh.onDashboardLoad,
       sort: VariableSort.disabled,
+      loading: false,
       ...initialState,
     });
   }
