@@ -1,4 +1,4 @@
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { sceneGraph } from '../../core/sceneGraph';
 import { VariableDependencyConfig } from '../VariableDependencyConfig';
@@ -38,6 +38,14 @@ export class ConstantVariable
    * This function is called on when SceneVariableSet is activated or when a dependency changes.
    */
   public validateAndUpdate(): Observable<ValidateAndUpdateResult> {
+    if (this._isReferencingItself()) {
+      return throwError(() => new Error(`Variable ${this.state.name} is referencing itself`));
+    }
+
+    if (this.state.error) {
+      this.setState({ error: undefined });
+    }
+
     const newValue = this.getValue();
 
     if (this._prevValue !== newValue) {
@@ -49,10 +57,15 @@ export class ConstantVariable
   }
 
   public getValue(): VariableValue {
-    if (typeof this.state.value === 'string') {
+    // Interpolating a value that references this variable would never end, so it is returned as written
+    if (typeof this.state.value === 'string' && !this._isReferencingItself()) {
       return sceneGraph.interpolate(this, this.state.value);
     }
 
     return this.state.value;
+  }
+
+  private _isReferencingItself(): boolean {
+    return this._variableDependency.hasDependencyOn(this.state.name);
   }
 }
