@@ -439,6 +439,26 @@ label-3 : value-3,`,
       consoleError.mockRestore();
     });
 
+    it('Should clear the error once the query parses again', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const variable = new CustomVariable({
+        name: 'env',
+        valuesFormat: 'json',
+        query: 'prod : Production, dev : Development',
+      });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [variable] }) });
+      scene.activate();
+      expect(variable.state.error).toContain('is not valid JSON');
+
+      variable.setState({ query: '[{ "value": "prod", "text": "Production" }]' });
+      await lastValueFrom(variable.validateAndUpdate());
+
+      expect(variable.state.error).toBeNull();
+      expect(variable.state.value).toBe('prod');
+      expect(variable.state.text).toBe('Production');
+      consoleError.mockRestore();
+    });
+
     it('Should error when query is not an array', async () => {
       const variable = new CustomVariable({
         name: 'test',
