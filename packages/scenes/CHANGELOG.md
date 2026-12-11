@@ -1,3 +1,15 @@
+# v9.3.4 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- ConstantVariable: Report a value that references itself as a variable error [#1738](https://github.com/grafana/scenes/pull/1738) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
 # v9.3.3 (Fri Dec 11 2026)
 
 #### 🐛 Bug Fix
