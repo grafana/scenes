@@ -1204,7 +1204,6 @@ describe('SceneVariableList', () => {
       varC.signalUpdateCompleted();
       expect(varC.getValueOptionsCount).toBe(2);
 
-      // Same options for varB
       varB.setState({ optionsToReturn: [{ label: 'b', value: 'b' }] });
       varA.changeValueTo('AC');
       varB.signalUpdateCompleted();
@@ -1233,7 +1232,6 @@ describe('SceneVariableList', () => {
       varB.signalUpdateCompleted();
       expect(varC.state.loading).toBe(true);
 
-      // Change varA again while varC is still loading
       varA.changeValueTo('AC');
       expect(varB.state.loading).toBe(true);
 
@@ -1394,23 +1392,23 @@ describe('SceneVariableList', () => {
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const { set, panel } = setup([varA, varB], '$A $B');
 
-      expect(varA.state.error).toBe('Circular dependency: A → B → A');
-      expect(varB.state.error).toBe('Circular dependency: A → B → A');
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+      expect(varB.state.error).toBe('Circular dependency between A and B');
       expect([varA.calls, varB.calls]).toEqual([0, 0]);
       expect(set.isVariableLoadingOrWaitingToUpdate(varA)).toBe(false);
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
       expect(panel.state.didSomethingCount).toBeGreaterThan(0);
     });
 
-    it('Should show the full path of a longer cycle', () => {
+    it('Should name all variables of a longer cycle', () => {
       const varA = new FnVariable({ name: 'A', query: '$C' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const varC = new FnVariable({ name: 'C', query: '$B' }, () => ['c']);
       setup([varA, varB, varC], '$A');
 
-      expect(varA.state.error).toBe('Circular dependency: A → C → B → A');
-      expect(varB.state.error).toBe('Circular dependency: A → C → B → A');
-      expect(varC.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varA.state.error).toBe('Circular dependency between A, B and C');
+      expect(varB.state.error).toBe('Circular dependency between A, B and C');
+      expect(varC.state.error).toBe('Circular dependency between A, B and C');
     });
 
     it('Should still update a variable that depends on a cycle without being part of it', () => {
@@ -1447,9 +1445,83 @@ describe('SceneVariableList', () => {
       varA.setState({ query: '$B' });
       expect(() => varA.changeValueTo('1')).not.toThrow();
 
-      expect(varB.state.error).toBe('Circular dependency: B → A → B');
+      expect(varB.state.error).toBe('Circular dependency between A and B');
       expect(varA.calls + varB.calls).toBeLessThan(10);
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
+    });
+
+    it('Should give overlapping cycles one consistent error', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B $C' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      setup([varA, varB, varC], '$A');
+
+      expect([varA, varB, varC].map((v) => v.state.error)).toEqual([
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+      ]);
+    });
+
+    it('Should clear the error and update the variables once the cycle is fixed', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { panel } = setup([varA, varB], '$A $B');
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      varB.setState({ query: 'static' });
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varB.state.error).toBeFalsy();
+      expect([varA.calls, varB.calls]).toEqual([1, 1]);
+      expect([varA.state.value, varB.state.value]).toEqual(['a', 'b']);
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
+    });
+
+    it('Should not notify dependents or log again when a cycle is detected again', () => {
+      const varU = new FnVariable({ name: 'U', query: 'u' }, () => ['u1', 'u2']);
+      const varA = new FnVariable({ name: 'A', query: '$B $U' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { panel } = setup([varU, varA, varB], '$A');
+
+      const notified = panel.state.didSomethingCount;
+      const logged = errorSpy.mock.calls.length;
+
+      varU.changeValueTo('u2');
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+      expect(panel.state.didSomethingCount).toBe(notified);
+      expect(errorSpy.mock.calls.length).toBe(logged);
+    });
+  });
+
+  describe('Self-referencing variable changed by the user while loading', () => {
+    it('Should restart the query with the new value', () => {
+      const job = new TestVariable({
+        name: 'job',
+        query: '$job',
+        value: 'a',
+        text: 'a',
+        options: [],
+        optionsToReturn: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' },
+        ],
+      });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [job] }) });
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      scene.activate();
+      expect(job.state.loading).toBe(true);
+
+      job.changeValueTo('b');
+      job.signalUpdateCompleted();
+
+      expect(job.getValueOptionsCount).toBe(2);
+      expect(job.state.issuedQuery).toBe('b');
+      expect(job.state.value).toBe('b');
+      warn.mockRestore();
     });
   });
 });

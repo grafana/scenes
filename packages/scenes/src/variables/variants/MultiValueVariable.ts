@@ -60,6 +60,11 @@ export abstract class MultiValueVariable<TState extends MultiValueVariableState 
   public skipNextValidation?: boolean;
 
   /**
+   * @internal True while the value change event from applying new options is published, so the variable set can tell it apart from a value change made by the user.
+   */
+  public isPublishingValidationChange = false;
+
+  /**
    * The source of value options.
    */
   public abstract getValueOptions(args: VariableGetOptionsArgs): Observable<VariableValueOption[]>;
@@ -102,7 +107,12 @@ export abstract class MultiValueVariable<TState extends MultiValueVariableState 
       stateUpdate.text !== currentText ||
       (this.hasAllValue() && !isEqual(options, oldOptions))
     ) {
-      this.publishEvent(new SceneVariableValueChangedEvent(this), true);
+      this.isPublishingValidationChange = true;
+      try {
+        this.publishEvent(new SceneVariableValueChangedEvent(this), true);
+      } finally {
+        this.isPublishingValidationChange = false;
+      }
     }
   }
 

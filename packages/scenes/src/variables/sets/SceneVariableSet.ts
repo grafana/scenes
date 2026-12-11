@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { VariableValueRecorder } from '../VariableValueRecorder';
 import { AdHocFiltersVariable } from '../adhoc/AdHocFiltersVariable';
+import { MultiValueVariable } from '../variants/MultiValueVariable';
 
 export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> implements SceneVariables {
   /** Variables that are scheduled to be validated and updated */
@@ -23,6 +24,9 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
   private _updating = new Map<SceneVariable, VariableUpdateInProgress>();
 
   private _variableValueRecorder = new VariableValueRecorder();
+
+  /** Variables stopped because of a dependency cycle, with the error they were given and a subscription to detect when the cycle is fixed */
+  private _cycleErrors = new Map<SceneVariable, { message: string; subscription: Unsubscribable }>();
 
   /**
    * This makes sure SceneVariableSet's higher up in the chain notify us when parent level variables complete update batches.
@@ -106,6 +110,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
 
     this._variablesToUpdate.clear();
     this._updating.clear();
+    this._clearCycleTracking();
   };
 
   /**
@@ -123,6 +128,8 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
         }
         this._updating.delete(variable);
         this._variablesToUpdate.delete(variable);
+        this._cycleErrors.get(variable)?.subscription.unsubscribe();
+        this._cycleErrors.delete(variable);
       }
     }
 
@@ -180,6 +187,8 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
    * If one has a dependency that is currently in variablesToUpdate it will be skipped for now.
    */
   private _updateNextBatch() {
+    const cycles = this._findDependencyCycles();
+
     for (const variable of this._variablesToUpdate) {
       if (!variable.validateAndUpdate) {
         console.error('Variable added to variablesToUpdate but does not have validateAndUpdate');
@@ -191,7 +200,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
         continue;
       }
 
-      const cycle = this._findDependencyCycle(variable);
+      const cycle = cycles.get(variable);
       if (cycle) {
         this._handleDependencyCycle(cycle);
         continue;
@@ -263,70 +272,149 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
   }
 
   /**
-   * Returns the dependency path from the variable back to itself, if the variable is part of a cycle within this set.
-   * Self references are allowed and ignored.
+   * Finds groups of variables in this set that depend on each other (strongly connected components).
+   * Self references are allowed and ignored. Returns each variable in a cycle mapped to all variables in its group, in set order.
    */
-  private _findDependencyCycle(start: SceneVariable): SceneVariable[] | undefined {
-    const path: SceneVariable[] = [];
-    const visited = new Set<SceneVariable>();
+  private _findDependencyCycles(): Map<SceneVariable, SceneVariable[]> {
+    const byName = new Map(this.state.variables.map((v) => [v.state.name, v]));
+    const order = new Map(this.state.variables.map((v, i) => [v, i]));
+    const indices = new Map<SceneVariable, number>();
+    const lowLinks = new Map<SceneVariable, number>();
+    const stack: SceneVariable[] = [];
+    const onStack = new Set<SceneVariable>();
+    const cycles = new Map<SceneVariable, SceneVariable[]>();
 
-    const visit = (variable: SceneVariable): boolean => {
-      path.push(variable);
-
+    const dependenciesOf = (variable: SceneVariable) => {
+      const result: SceneVariable[] = [];
       for (const name of variable.variableDependency?.getNames() ?? []) {
-        if (name === variable.state.name) {
-          continue;
+        const dependency = name === variable.state.name ? undefined : byName.get(name);
+        if (dependency) {
+          result.push(dependency);
         }
+      }
+      return result;
+    };
 
-        const dependency = this.getByName(name);
-        if (!dependency) {
-          continue;
-        }
+    const visit = (variable: SceneVariable) => {
+      indices.set(variable, indices.size);
+      lowLinks.set(variable, indices.get(variable)!);
+      stack.push(variable);
+      onStack.add(variable);
 
-        if (dependency === start) {
-          path.push(dependency);
-          return true;
-        }
-
-        if (!visited.has(dependency)) {
-          visited.add(dependency);
-          if (visit(dependency)) {
-            return true;
-          }
+      for (const dependency of dependenciesOf(variable)) {
+        if (!indices.has(dependency)) {
+          visit(dependency);
+          lowLinks.set(variable, Math.min(lowLinks.get(variable)!, lowLinks.get(dependency)!));
+        } else if (onStack.has(dependency)) {
+          lowLinks.set(variable, Math.min(lowLinks.get(variable)!, indices.get(dependency)!));
         }
       }
 
-      path.pop();
-      return false;
+      if (lowLinks.get(variable) !== indices.get(variable)) {
+        return;
+      }
+
+      const group: SceneVariable[] = [];
+      let member: SceneVariable;
+      do {
+        member = stack.pop()!;
+        onStack.delete(member);
+        group.push(member);
+      } while (member !== variable);
+
+      if (group.length > 1) {
+        group.sort((a, b) => order.get(a)! - order.get(b)!);
+        for (const v of group) {
+          cycles.set(v, group);
+        }
+      }
     };
 
-    return visit(start) ? path : undefined;
+    for (const variable of this.state.variables) {
+      if (!indices.has(variable)) {
+        visit(variable);
+      }
+    }
+
+    return cycles;
   }
 
   /**
    * Variables in a cycle can never finish loading (each waits for the other) and, once loaded, would re-trigger each other forever.
-   * Stop them with an error so dependent objects can continue.
+   * Stop them with an error so dependent objects can continue, and watch them so the error clears once the cycle is fixed.
    */
-  private _handleDependencyCycle(cycle: SceneVariable[]) {
-    const message = `Circular dependency: ${cycle.map((v) => v.state.name).join(' → ')}`;
-    const members = new Set(cycle);
+  private _handleDependencyCycle(group: SceneVariable[]) {
+    const names = group.map((v) => v.state.name);
+    const message = `Circular dependency between ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const newlyStopped: SceneVariable[] = [];
 
-    console.error(`SceneVariableSet: ${message}`);
-
-    for (const variable of members) {
+    for (const variable of group) {
       this._updating.get(variable)?.subscription?.unsubscribe();
       this._updating.delete(variable);
       this._variablesToUpdate.delete(variable);
 
+      if (this._cycleErrors.get(variable)?.message === message && variable.state.error === message) {
+        continue;
+      }
+
+      this._cycleErrors.get(variable)?.subscription.unsubscribe();
       variable.setState({ loading: false, error: message });
+      this._cycleErrors.set(variable, {
+        message,
+        subscription: variable.subscribeToState(() => this._checkIfCyclesFixed()),
+      });
       writeVariableTraceLog(variable, message);
+      newlyStopped.push(variable);
     }
 
-    for (const variable of members) {
-      this._notifyDependentSceneObjects(variable);
+    if (newlyStopped.length > 0) {
+      console.error(`SceneVariableSet: ${message}`);
+
+      for (const variable of newlyStopped) {
+        this._notifyDependentSceneObjects(variable);
+      }
     }
 
+    // Variables waiting on the cycle can start now that its members left the queue
     this._updateNextBatch();
+  }
+
+  /**
+   * Called when a variable stopped by a cycle changes state, for example when its query is edited.
+   * Variables no longer in a cycle get their error cleared and are queued to update.
+   */
+  private _checkIfCyclesFixed() {
+    const cycles = this._findDependencyCycles();
+    let queued = false;
+
+    for (const [variable, { message, subscription }] of this._cycleErrors) {
+      if (cycles.has(variable)) {
+        continue;
+      }
+
+      subscription.unsubscribe();
+      this._cycleErrors.delete(variable);
+
+      if (variable.state.error === message) {
+        variable.setState({ error: null });
+      }
+
+      if (variable.validateAndUpdate) {
+        this._variablesToUpdate.add(variable);
+        queued = true;
+      }
+    }
+
+    if (queued && this.isActive) {
+      this._updateNextBatch();
+    }
+  }
+
+  private _clearCycleTracking() {
+    for (const { subscription } of this._cycleErrors.values()) {
+      subscription.unsubscribe();
+    }
+    this._cycleErrors.clear();
   }
 
   private _handleVariableValueChanged(variableThatChanged: SceneVariable) {
@@ -357,9 +445,14 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
 
   private _addDependentVariablesToUpdateQueue(variableThatChanged: SceneVariable) {
     for (const otherVariable of this.state.variables) {
-      // A self-referencing variable whose own update changed its value must not restart itself,
+      // A self-referencing variable whose own query result changed its value must not restart itself,
       // otherwise every result that changes the value triggers another query, forever.
-      if (otherVariable === variableThatChanged && this._updating.has(otherVariable)) {
+      // A value change made by the user while it loads must still restart it with the new value.
+      if (
+        otherVariable === variableThatChanged &&
+        otherVariable instanceof MultiValueVariable &&
+        otherVariable.isPublishingValidationChange
+      ) {
         continue;
       }
 
