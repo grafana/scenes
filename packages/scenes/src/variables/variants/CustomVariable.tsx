@@ -1,4 +1,4 @@
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 
 import { SceneComponentProps } from '../../core/types';
 import { VariableDependencyConfig } from '../VariableDependencyConfig';
@@ -72,10 +72,21 @@ export class CustomVariable extends MultiValueVariable<CustomVariableState> {
   }
 
   public getValueOptions(args: VariableGetOptionsArgs): Observable<VariableValueOption[]> {
-    const options =
-      this.state.valuesFormat === 'json'
-        ? this.transformJsonToOptions(this.state.query)
-        : this.transformCsvStringToOptions(this.state.query);
+    let options: VariableValueOption[];
+    try {
+      options =
+        this.state.valuesFormat === 'json'
+          ? this.transformJsonToOptions(this.state.query)
+          : this.transformCsvStringToOptions(this.state.query);
+    } catch (err) {
+      // Emit the error through the observable so SceneVariableSet puts the variable in an error
+      // state. A synchronous throw escapes validateAndUpdate() and crashes the whole scene.
+      return throwError(() => err);
+    }
+
+    if (this.state.error) {
+      this.setState({ error: null });
+    }
 
     // Skipping validation preserves a value that arrived from the URL for a query that
     // legitimately resolves to nothing. A query interpolating another variable is different:
