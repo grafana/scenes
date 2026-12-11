@@ -65,6 +65,8 @@ export function interpolate(
   return sceneInterpolator(sceneObject, value, scopedVars, format, interpolations);
 }
 
+const objectsCheckingDependencies = new Set<SceneObject>();
+
 /**
  * Checks if the variable is currently loading or waiting to update.
  * It also returns true if a dependency of the variable is loading.
@@ -76,7 +78,22 @@ export function hasVariableDependencyInLoadingState(sceneObject: SceneObject) {
     return false;
   }
 
-  for (const name of sceneObject.variableDependency.getNames()) {
+  // Cyclic dependencies would otherwise recurse forever through isVariableLoadingOrWaitingToUpdate
+  if (objectsCheckingDependencies.has(sceneObject)) {
+    return false;
+  }
+
+  objectsCheckingDependencies.add(sceneObject);
+
+  try {
+    return checkVariableDependenciesLoading(sceneObject);
+  } finally {
+    objectsCheckingDependencies.delete(sceneObject);
+  }
+}
+
+function checkVariableDependenciesLoading(sceneObject: SceneObject) {
+  for (const name of sceneObject.variableDependency!.getNames()) {
     // This is for backwards compatibility to prevent infinite loading.
     //  In the old architecture variables could reference itself without breaking.
     if ('name' in sceneObject.state && sceneObject.state.name === name) {

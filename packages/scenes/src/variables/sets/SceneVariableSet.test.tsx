@@ -1,11 +1,12 @@
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
 import { VariableRefresh } from '@grafana/data';
+import { map, Observable, of, timer } from 'rxjs';
 
 import { SceneFlexItem, SceneFlexLayout } from '../../components/layout/SceneFlexLayout';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { SceneObjectState, SceneComponentProps } from '../../core/types';
-import { TestVariable } from '../variants/TestVariable';
+import { TestVariable, TestVariableState } from '../variants/TestVariable';
 
 import { SceneVariableSet } from './SceneVariableSet';
 import { VariableDependencyConfig } from '../VariableDependencyConfig';
@@ -15,7 +16,8 @@ import { SceneTimeRange } from '../../core/SceneTimeRange';
 import { LocalValueVariable } from '../variants/LocalValueVariable';
 import { TestObjectWithVariableDependency, TestScene } from '../TestScene';
 import { activateFullSceneTree } from '../../utils/test/activateFullSceneTree';
-import { SceneVariable, SceneVariableState, VariableValue } from '../types';
+import { SceneVariable, SceneVariableState, VariableValue, VariableValueOption } from '../types';
+import { MultiValueVariable, MultiValueVariableState } from '../variants/MultiValueVariable';
 import { ObjectVariable } from '../variants/ObjectVariable';
 import { AdHocFiltersVariable } from '../adhoc/AdHocFiltersVariable';
 
@@ -1079,6 +1081,375 @@ describe('SceneVariableList', () => {
       });
 
       expect(nestedObj.state.variableValueChanged).toBe(0);
+    });
+  });
+
+  describe('Update propagation', () => {
+    const newVar = (name: string, query: string, extra: Partial<TestVariableState> = {}) =>
+      new TestVariable({ name, query, value: '', text: '', options: [], ...extra });
+
+    it('Should query each variable in a chain once per upstream change', () => {
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.$B.*');
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
+      scene.activate();
+
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+
+      expect([varA.getValueOptionsCount, varB.getValueOptionsCount, varC.getValueOptionsCount]).toEqual([1, 1, 1]);
+
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+
+      expect([varA.getValueOptionsCount, varB.getValueOptionsCount, varC.getValueOptionsCount]).toEqual([1, 2, 2]);
+      expect(varC.state.issuedQuery).toBe('A.AB.ABA.*');
+    });
+
+    it('Should wait for both branches of a diamond and query the join once', () => {
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.*');
+      const varD = newVar('D', 'A.$A.$B.* $C', { optionsToReturn: [{ label: 'd', value: 'd' }] });
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varD, varC, varB, varA] }) });
+      scene.activate();
+
+      expect(varA.state.loading).toBe(true);
+      varA.signalUpdateCompleted();
+
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(true);
+      expect(varD.state.loading).toBe(undefined);
+
+      varB.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(undefined);
+
+      varC.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(true);
+      varD.signalUpdateCompleted();
+
+      expect(varD.getValueOptionsCount).toBe(1);
+
+      varA.changeValueTo('AB');
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(true);
+
+      varB.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(false);
+
+      varC.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(true);
+      varD.signalUpdateCompleted();
+
+      expect([
+        varA.getValueOptionsCount,
+        varB.getValueOptionsCount,
+        varC.getValueOptionsCount,
+        varD.getValueOptionsCount,
+      ]).toEqual([1, 2, 2, 2]);
+      expect(varD.state.issuedQuery).toBe('A.AB.ABA.* ABA');
+    });
+
+    it('Should not re-query downstream variables when a re-queried value is unchanged', () => {
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A', { optionsToReturn: [{ label: 'x', value: 'x' }] });
+      const varC = newVar('C', 'A.$B.*');
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
+      scene.activate();
+
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+
+      varA.changeValueTo('AB');
+      expect(varB.state.loading).toBe(true);
+      varB.signalUpdateCompleted();
+
+      expect(varB.state.value).toBe('x');
+      expect(varB.getValueOptionsCount).toBe(2);
+      expect(varC.state.loading).toBe(false);
+      expect(varC.getValueOptionsCount).toBe(1);
+    });
+
+    it('Should re-query dependents of an All variable only when its options change', () => {
+      const varA = newVar('A', 'A.*');
+      // updateOptions: false so options are only set by validation, like real variables
+      const varB = newVar('B', 'A.$A.*', {
+        includeAll: true,
+        value: ALL_VARIABLE_VALUE,
+        text: ALL_VARIABLE_TEXT,
+        updateOptions: false,
+      });
+      const varC = newVar('C', '$B', { optionsToReturn: [{ label: 'c', value: 'c' }] });
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
+      scene.activate();
+
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(1);
+
+      // New options for varB (children of AB instead of AA)
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varB.state.value).toBe(ALL_VARIABLE_VALUE);
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(2);
+
+      // Same options for varB
+      varB.setState({ optionsToReturn: [{ label: 'b', value: 'b' }] });
+      varA.changeValueTo('AC');
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(3);
+
+      varA.changeValueTo('AD');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(false);
+      expect(varC.getValueOptionsCount).toBe(3);
+    });
+
+    it('Should restart a variable two levels down when the root changes mid update', () => {
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', '$B');
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
+      scene.activate();
+
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
+
+      // Change varA again while varC is still loading
+      varA.changeValueTo('AC');
+      expect(varB.state.loading).toBe(true);
+
+      varC.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      expect(varB.state.value).toBe('ACA');
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
+
+      expect(varC.state.issuedQuery).toBe('ACA');
+      expect(varC.state.loading).toBe(false);
+    });
+
+    it('Should restart a nested chain when the parent changes mid update', () => {
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.$B.*');
+
+      const scene = new TestScene({
+        $variables: new SceneVariableSet({ variables: [varA] }),
+        nested: new TestScene({ $variables: new SceneVariableSet({ variables: [varB, varC] }) }),
+      });
+      scene.activate();
+      scene.state.nested!.activate();
+
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
+
+      // Change varA while varC is loading: varC is cancelled and waits for varB again
+      varA.changeValueTo('AC');
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(false);
+
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
+
+      expect(varC.state.issuedQuery).toBe('A.AC.ACA.*');
+    });
+
+    it('Should settle a self-referencing variable with stable options without blocking dependents', () => {
+      const job = newVar('job', 'up{job=~"$job"}', {
+        delayMs: 0,
+        optionsToReturn: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' },
+        ],
+      });
+      const panel = new TestObjectWithVariableDependency({ title: '$job' });
+      const set = new SceneVariableSet({ variables: [job] });
+      const scene = new TestScene({ $variables: set, nested: panel });
+
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      scene.activate();
+      panel.activate();
+
+      expect(job.state.value).toBe('a');
+      expect(set.isVariableLoadingOrWaitingToUpdate(job)).toBe(false);
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
+      expect(job.getValueOptionsCount).toBeLessThanOrEqual(2);
+      warn.mockRestore();
+    });
+  });
+
+  describe('Circular dependencies', () => {
+    interface FnVariableState extends MultiValueVariableState {
+      query: string;
+    }
+
+    /** Computes its options from its interpolated query, so tests can make options depend on other values */
+    class FnVariable extends MultiValueVariable<FnVariableState> {
+      public calls = 0;
+      protected _variableDependency = new VariableDependencyConfig(this, { statePaths: ['query'] });
+
+      public constructor(
+        state: Partial<FnVariableState>,
+        private _fn: (query: string) => string[],
+        private _delayMs?: number
+      ) {
+        super({ type: 'custom', name: '', value: '', text: '', options: [], query: '', ...state });
+      }
+
+      public getValueOptions(): Observable<VariableValueOption[]> {
+        this.calls++;
+        if (this.calls > 50) {
+          throw new Error(`Variable ${this.state.name} is looping`);
+        }
+
+        const options = this._fn(sceneGraph.interpolate(this, this.state.query)).map((v) => ({ label: v, value: v }));
+        return this._delayMs ? timer(this._delayMs).pipe(map(() => options)) : of(options);
+      }
+    }
+
+    const setup = (variables: FnVariable[], title: string) => {
+      const panel = new TestObjectWithVariableDependency({ title });
+      const set = new SceneVariableSet({ variables });
+      const scene = new TestScene({ $variables: set, nested: panel });
+      // Panel first, so it is active when the set notifies dependents
+      panel.activate();
+      scene.activate();
+      return { set, panel };
+    };
+
+    let errorSpy: jest.SpyInstance;
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    });
+
+    it('Should not loop when a self-referencing variable changes its own value', () => {
+      const job = new FnVariable({ name: 'job', query: '$job' }, (q) => (q === '1' ? ['2'] : ['1']));
+      const { panel } = setup([job], '$job');
+
+      expect(job.calls).toBeLessThanOrEqual(2);
+      expect(job.state.error).toBeUndefined();
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
+
+      job.changeValueTo('1');
+      expect(job.calls).toBeLessThanOrEqual(4);
+    });
+
+    it('Should not loop when a self-referencing All variable gets new options every query', () => {
+      let n = 0;
+      const pod = new FnVariable(
+        { name: 'pod', query: '$pod', includeAll: true, value: ALL_VARIABLE_VALUE, text: ALL_VARIABLE_TEXT },
+        () => [`pod-${n++}`]
+      );
+      setup([pod], '$pod');
+
+      expect(pod.calls).toBe(1);
+      expect(pod.state.value).toBe(ALL_VARIABLE_VALUE);
+    });
+
+    it('Should not loop when a self-referencing variable queries asynchronously', async () => {
+      const job = new FnVariable({ name: 'job', query: '$job' }, (q) => (q === '1' ? ['2'] : ['1']), 5);
+      setup([job], '$job');
+
+      await new Promise((r) => setTimeout(r, 100));
+
+      expect(job.calls).toBe(1);
+      expect(job.state.loading).toBe(false);
+    });
+
+    it('Should show an error and not block dependents when two variables depend on each other', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set, panel } = setup([varA, varB], '$A $B');
+
+      expect(varA.state.error).toBe('Circular dependency: A → B → A');
+      expect(varB.state.error).toBe('Circular dependency: A → B → A');
+      expect([varA.calls, varB.calls]).toEqual([0, 0]);
+      expect(set.isVariableLoadingOrWaitingToUpdate(varA)).toBe(false);
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
+      expect(panel.state.didSomethingCount).toBeGreaterThan(0);
+    });
+
+    it('Should show the full path of a longer cycle', () => {
+      const varA = new FnVariable({ name: 'A', query: '$C' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$B' }, () => ['c']);
+      setup([varA, varB, varC], '$A');
+
+      expect(varA.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varB.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varC.state.error).toBe('Circular dependency: A → C → B → A');
+    });
+
+    it('Should still update a variable that depends on a cycle without being part of it', () => {
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set } = setup([varC, varA, varB], '$C');
+
+      expect(varC.state.error).toBeUndefined();
+      expect(varC.calls).toBe(1);
+      expect(varC.state.value).toBe('c');
+      expect(set.isVariableLoadingOrWaitingToUpdate(varC)).toBe(false);
+    });
+
+    it('Should not flag a diamond as a cycle', () => {
+      const varA = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      const varD = new FnVariable({ name: 'D', query: '$B $C' }, () => ['d']);
+      setup([varD, varC, varB, varA], '$D');
+
+      expect([varA, varB, varC, varD].map((v) => v.state.error)).toEqual([undefined, undefined, undefined, undefined]);
+      expect([varA, varB, varC, varD].map((v) => v.calls)).toEqual([1, 1, 1, 1]);
+      expect(varD.state.value).toBe('d');
+    });
+
+    it('Should stop a cycle created after load instead of crashing or looping', () => {
+      const varA = new FnVariable({ name: 'A', query: 'static' }, (q) => (q.includes('x') ? ['1'] : ['2']));
+      const varB = new FnVariable({ name: 'B', query: '$A' }, (q) => (q === '1' ? ['y'] : ['x']));
+      const { panel } = setup([varA, varB], '$A $B');
+
+      expect([varA.state.value, varB.state.value]).toEqual(['2', 'x']);
+
+      varA.setState({ query: '$B' });
+      expect(() => varA.changeValueTo('1')).not.toThrow();
+
+      expect(varB.state.error).toBe('Circular dependency: B → A → B');
+      expect(varA.calls + varB.calls).toBeLessThan(10);
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
     });
   });
 });
