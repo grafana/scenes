@@ -746,6 +746,9 @@ export const AdHocCombobox = forwardRef(function AdHocCombobox(
     }
   }, [filterMultiValues, isMultiValueEdit]);
 
+  const filteredDropDownItemsRef = useRef(filteredDropDownItems);
+  filteredDropDownItemsRef.current = filteredDropDownItems;
+
   // synch filterInputTypeRef with filterInputType state
   useLayoutEffect(() => {
     if (filterInputTypeRef.current) {
@@ -756,12 +759,16 @@ export const AdHocCombobox = forwardRef(function AdHocCombobox(
   useLayoutEffect(() => {
     // this is needed to scroll virtual list to the position of currently selected
     //    dropdown item when navigating with arrow up/down keys to end/start of list
-    if (
-      activeIndex !== null &&
-      rowVirtualizer.range &&
-      (activeIndex > rowVirtualizer.range?.endIndex || activeIndex < rowVirtualizer.range?.startIndex)
-    ) {
-      rowVirtualizer.scrollToIndex(activeIndex);
+    if (activeIndex !== null && rowVirtualizer.range) {
+      // Keep the leading group label visible when the active option sits under the first group
+      const isLeadingGroupedOption =
+        activeIndex > 0 &&
+        filteredDropDownItemsRef.current.slice(0, activeIndex).every((item) => Boolean(item.options));
+      const targetIndex = isLeadingGroupedOption ? 0 : activeIndex;
+
+      if (targetIndex > rowVirtualizer.range.endIndex || targetIndex < rowVirtualizer.range.startIndex) {
+        rowVirtualizer.scrollToIndex(targetIndex);
+      }
     }
   }, [activeIndex, rowVirtualizer]);
 
