@@ -1,3 +1,22 @@
+# v9.3.3 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- chore(deps): update dependency react-use to v17.6.1 [#1547](https://github.com/grafana/scenes/pull/1547) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+- `@grafana/scenes`
+  - CustomVariable: Set an error on the variable instead of crashing the scene on invalid JSON [#1739](https://github.com/grafana/scenes/pull/1739) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+  - Performance: Clear User Timing entries after recording them [#1740](https://github.com/grafana/scenes/pull/1740) ([@harisrozajac](https://github.com/harisrozajac))
+- `scenes-app`, `@grafana/scenes-react`, `@grafana/scenes`
+  - fix(deps): update react monorepo [#1571](https://github.com/grafana/scenes/pull/1571) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 3
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
 # v9.3.2 (Tue Dec 08 2026)
 
 #### 🐛 Bug Fix
