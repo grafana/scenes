@@ -1089,191 +1089,194 @@ describe('SceneVariableList', () => {
       new TestVariable({ name, query, value: '', text: '', options: [], ...extra });
 
     it('Should query each variable in a chain once per upstream change', () => {
-      const A = newVar('A', 'A.*');
-      const B = newVar('B', 'A.$A.*');
-      const C = newVar('C', 'A.$A.$B.*');
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.$B.*');
 
-      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [A, B, C] }) });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
       scene.activate();
 
-      A.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
 
-      expect([A.getValueOptionsCount, B.getValueOptionsCount, C.getValueOptionsCount]).toEqual([1, 1, 1]);
+      expect([varA.getValueOptionsCount, varB.getValueOptionsCount, varC.getValueOptionsCount]).toEqual([1, 1, 1]);
 
-      A.changeValueTo('AB');
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
 
-      expect([A.getValueOptionsCount, B.getValueOptionsCount, C.getValueOptionsCount]).toEqual([1, 2, 2]);
-      expect(C.state.issuedQuery).toBe('A.AB.ABA.*');
+      expect([varA.getValueOptionsCount, varB.getValueOptionsCount, varC.getValueOptionsCount]).toEqual([1, 2, 2]);
+      expect(varC.state.issuedQuery).toBe('A.AB.ABA.*');
     });
 
     it('Should wait for both branches of a diamond and query the join once', () => {
-      const A = newVar('A', 'A.*');
-      const B = newVar('B', 'A.$A.*');
-      const C = newVar('C', 'A.$A.*');
-      const D = newVar('D', 'A.$A.$B.* $C', { optionsToReturn: [{ label: 'd', value: 'd' }] });
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.*');
+      const varD = newVar('D', 'A.$A.$B.* $C', { optionsToReturn: [{ label: 'd', value: 'd' }] });
 
-      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [D, C, B, A] }) });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varD, varC, varB, varA] }) });
       scene.activate();
 
-      expect(A.state.loading).toBe(true);
-      A.signalUpdateCompleted();
+      expect(varA.state.loading).toBe(true);
+      varA.signalUpdateCompleted();
 
-      expect(B.state.loading).toBe(true);
-      expect(C.state.loading).toBe(true);
-      expect(D.state.loading).toBe(undefined);
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(true);
+      expect(varD.state.loading).toBe(undefined);
 
-      B.signalUpdateCompleted();
-      expect(D.state.loading).toBe(undefined);
+      varB.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(undefined);
 
-      C.signalUpdateCompleted();
-      expect(D.state.loading).toBe(true);
-      D.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(true);
+      varD.signalUpdateCompleted();
 
-      expect(D.getValueOptionsCount).toBe(1);
+      expect(varD.getValueOptionsCount).toBe(1);
 
-      A.changeValueTo('AB');
-      expect(B.state.loading).toBe(true);
-      expect(C.state.loading).toBe(true);
+      varA.changeValueTo('AB');
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(true);
 
-      B.signalUpdateCompleted();
-      expect(D.state.loading).toBe(false);
+      varB.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(false);
 
-      C.signalUpdateCompleted();
-      expect(D.state.loading).toBe(true);
-      D.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varD.state.loading).toBe(true);
+      varD.signalUpdateCompleted();
 
-      expect([A.getValueOptionsCount, B.getValueOptionsCount, C.getValueOptionsCount, D.getValueOptionsCount]).toEqual([
-        1, 2, 2, 2,
-      ]);
-      expect(D.state.issuedQuery).toBe('A.AB.ABA.* ABA');
+      expect([
+        varA.getValueOptionsCount,
+        varB.getValueOptionsCount,
+        varC.getValueOptionsCount,
+        varD.getValueOptionsCount,
+      ]).toEqual([1, 2, 2, 2]);
+      expect(varD.state.issuedQuery).toBe('A.AB.ABA.* ABA');
     });
 
     it('Should not re-query downstream variables when a re-queried value is unchanged', () => {
-      const A = newVar('A', 'A.*');
-      const B = newVar('B', 'A.$A', { optionsToReturn: [{ label: 'x', value: 'x' }] });
-      const C = newVar('C', 'A.$B.*');
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A', { optionsToReturn: [{ label: 'x', value: 'x' }] });
+      const varC = newVar('C', 'A.$B.*');
 
-      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [A, B, C] }) });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
       scene.activate();
 
-      A.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
 
-      A.changeValueTo('AB');
-      expect(B.state.loading).toBe(true);
-      B.signalUpdateCompleted();
+      varA.changeValueTo('AB');
+      expect(varB.state.loading).toBe(true);
+      varB.signalUpdateCompleted();
 
-      expect(B.state.value).toBe('x');
-      expect(B.getValueOptionsCount).toBe(2);
-      expect(C.state.loading).toBe(false);
-      expect(C.getValueOptionsCount).toBe(1);
+      expect(varB.state.value).toBe('x');
+      expect(varB.getValueOptionsCount).toBe(2);
+      expect(varC.state.loading).toBe(false);
+      expect(varC.getValueOptionsCount).toBe(1);
     });
 
     it('Should re-query dependents of an All variable only when its options change', () => {
-      const A = newVar('A', 'A.*');
+      const varA = newVar('A', 'A.*');
       // updateOptions: false so options are only set by validation, like real variables
-      const B = newVar('B', 'A.$A.*', {
+      const varB = newVar('B', 'A.$A.*', {
         includeAll: true,
         value: ALL_VARIABLE_VALUE,
         text: ALL_VARIABLE_TEXT,
         updateOptions: false,
       });
-      const C = newVar('C', '$B', { optionsToReturn: [{ label: 'c', value: 'c' }] });
+      const varC = newVar('C', '$B', { optionsToReturn: [{ label: 'c', value: 'c' }] });
 
-      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [A, B, C] }) });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
       scene.activate();
 
-      A.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
-      expect(C.getValueOptionsCount).toBe(1);
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(1);
 
-      // New options for B (children of AB instead of AA)
-      A.changeValueTo('AB');
-      B.signalUpdateCompleted();
-      expect(B.state.value).toBe(ALL_VARIABLE_VALUE);
-      expect(C.state.loading).toBe(true);
-      C.signalUpdateCompleted();
-      expect(C.getValueOptionsCount).toBe(2);
+      // New options for varB (children of AB instead of AA)
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varB.state.value).toBe(ALL_VARIABLE_VALUE);
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(2);
 
-      // Same options for B
-      B.setState({ optionsToReturn: [{ label: 'b', value: 'b' }] });
-      A.changeValueTo('AC');
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
-      expect(C.getValueOptionsCount).toBe(3);
+      // Same options for varB
+      varB.setState({ optionsToReturn: [{ label: 'b', value: 'b' }] });
+      varA.changeValueTo('AC');
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      expect(varC.getValueOptionsCount).toBe(3);
 
-      A.changeValueTo('AD');
-      B.signalUpdateCompleted();
-      expect(C.state.loading).toBe(false);
-      expect(C.getValueOptionsCount).toBe(3);
+      varA.changeValueTo('AD');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(false);
+      expect(varC.getValueOptionsCount).toBe(3);
     });
 
     it('Should restart a variable two levels down when the root changes mid update', () => {
-      const A = newVar('A', 'A.*');
-      const B = newVar('B', 'A.$A.*');
-      const C = newVar('C', '$B');
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', '$B');
 
-      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [A, B, C] }) });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB, varC] }) });
       scene.activate();
 
-      A.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
 
-      A.changeValueTo('AB');
-      B.signalUpdateCompleted();
-      expect(C.state.loading).toBe(true);
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
 
-      // Change A again while C is still loading
-      A.changeValueTo('AC');
-      expect(B.state.loading).toBe(true);
+      // Change varA again while varC is still loading
+      varA.changeValueTo('AC');
+      expect(varB.state.loading).toBe(true);
 
-      C.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      expect(B.state.value).toBe('ACA');
-      expect(C.state.loading).toBe(true);
-      C.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      expect(varB.state.value).toBe('ACA');
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
 
-      expect(C.state.issuedQuery).toBe('ACA');
-      expect(C.state.loading).toBe(false);
+      expect(varC.state.issuedQuery).toBe('ACA');
+      expect(varC.state.loading).toBe(false);
     });
 
     it('Should restart a nested chain when the parent changes mid update', () => {
-      const A = newVar('A', 'A.*');
-      const B = newVar('B', 'A.$A.*');
-      const C = newVar('C', 'A.$A.$B.*');
+      const varA = newVar('A', 'A.*');
+      const varB = newVar('B', 'A.$A.*');
+      const varC = newVar('C', 'A.$A.$B.*');
 
       const scene = new TestScene({
-        $variables: new SceneVariableSet({ variables: [A] }),
-        nested: new TestScene({ $variables: new SceneVariableSet({ variables: [B, C] }) }),
+        $variables: new SceneVariableSet({ variables: [varA] }),
+        nested: new TestScene({ $variables: new SceneVariableSet({ variables: [varB, varC] }) }),
       });
       scene.activate();
       scene.state.nested!.activate();
 
-      A.signalUpdateCompleted();
-      B.signalUpdateCompleted();
-      C.signalUpdateCompleted();
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      varC.signalUpdateCompleted();
 
-      A.changeValueTo('AB');
-      B.signalUpdateCompleted();
-      expect(C.state.loading).toBe(true);
+      varA.changeValueTo('AB');
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
 
-      // Change A while C is loading: C is cancelled and waits for B again
-      A.changeValueTo('AC');
-      expect(B.state.loading).toBe(true);
-      expect(C.state.loading).toBe(false);
+      // Change varA while varC is loading: varC is cancelled and waits for varB again
+      varA.changeValueTo('AC');
+      expect(varB.state.loading).toBe(true);
+      expect(varC.state.loading).toBe(false);
 
-      B.signalUpdateCompleted();
-      expect(C.state.loading).toBe(true);
-      C.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      expect(varC.state.loading).toBe(true);
+      varC.signalUpdateCompleted();
 
-      expect(C.state.issuedQuery).toBe('A.AC.ACA.*');
+      expect(varC.state.issuedQuery).toBe('A.AC.ACA.*');
     });
 
     it('Should settle a self-referencing variable with stable options without blocking dependents', () => {
@@ -1387,65 +1390,65 @@ describe('SceneVariableList', () => {
     });
 
     it('Should show an error and not block dependents when two variables depend on each other', () => {
-      const A = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
-      const B = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
-      const { set, panel } = setup([A, B], '$A $B');
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set, panel } = setup([varA, varB], '$A $B');
 
-      expect(A.state.error).toBe('Circular dependency: A → B → A');
-      expect(B.state.error).toBe('Circular dependency: A → B → A');
-      expect([A.calls, B.calls]).toEqual([0, 0]);
-      expect(set.isVariableLoadingOrWaitingToUpdate(A)).toBe(false);
+      expect(varA.state.error).toBe('Circular dependency: A → B → A');
+      expect(varB.state.error).toBe('Circular dependency: A → B → A');
+      expect([varA.calls, varB.calls]).toEqual([0, 0]);
+      expect(set.isVariableLoadingOrWaitingToUpdate(varA)).toBe(false);
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
       expect(panel.state.didSomethingCount).toBeGreaterThan(0);
     });
 
     it('Should show the full path of a longer cycle', () => {
-      const A = new FnVariable({ name: 'A', query: '$C' }, () => ['a']);
-      const B = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
-      const C = new FnVariable({ name: 'C', query: '$B' }, () => ['c']);
-      setup([A, B, C], '$A');
+      const varA = new FnVariable({ name: 'A', query: '$C' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$B' }, () => ['c']);
+      setup([varA, varB, varC], '$A');
 
-      expect(A.state.error).toBe('Circular dependency: A → C → B → A');
-      expect(B.state.error).toBe('Circular dependency: A → C → B → A');
-      expect(C.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varA.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varB.state.error).toBe('Circular dependency: A → C → B → A');
+      expect(varC.state.error).toBe('Circular dependency: A → C → B → A');
     });
 
     it('Should still update a variable that depends on a cycle without being part of it', () => {
-      const C = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
-      const A = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
-      const B = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
-      const { set } = setup([C, A, B], '$C');
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set } = setup([varC, varA, varB], '$C');
 
-      expect(C.state.error).toBeUndefined();
-      expect(C.calls).toBe(1);
-      expect(C.state.value).toBe('c');
-      expect(set.isVariableLoadingOrWaitingToUpdate(C)).toBe(false);
+      expect(varC.state.error).toBeUndefined();
+      expect(varC.calls).toBe(1);
+      expect(varC.state.value).toBe('c');
+      expect(set.isVariableLoadingOrWaitingToUpdate(varC)).toBe(false);
     });
 
     it('Should not flag a diamond as a cycle', () => {
-      const A = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
-      const B = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
-      const C = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
-      const D = new FnVariable({ name: 'D', query: '$B $C' }, () => ['d']);
-      setup([D, C, B, A], '$D');
+      const varA = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      const varD = new FnVariable({ name: 'D', query: '$B $C' }, () => ['d']);
+      setup([varD, varC, varB, varA], '$D');
 
-      expect([A, B, C, D].map((v) => v.state.error)).toEqual([undefined, undefined, undefined, undefined]);
-      expect([A, B, C, D].map((v) => v.calls)).toEqual([1, 1, 1, 1]);
-      expect(D.state.value).toBe('d');
+      expect([varA, varB, varC, varD].map((v) => v.state.error)).toEqual([undefined, undefined, undefined, undefined]);
+      expect([varA, varB, varC, varD].map((v) => v.calls)).toEqual([1, 1, 1, 1]);
+      expect(varD.state.value).toBe('d');
     });
 
     it('Should stop a cycle created after load instead of crashing or looping', () => {
-      const A = new FnVariable({ name: 'A', query: 'static' }, (q) => (q.includes('x') ? ['1'] : ['2']));
-      const B = new FnVariable({ name: 'B', query: '$A' }, (q) => (q === '1' ? ['y'] : ['x']));
-      const { panel } = setup([A, B], '$A $B');
+      const varA = new FnVariable({ name: 'A', query: 'static' }, (q) => (q.includes('x') ? ['1'] : ['2']));
+      const varB = new FnVariable({ name: 'B', query: '$A' }, (q) => (q === '1' ? ['y'] : ['x']));
+      const { panel } = setup([varA, varB], '$A $B');
 
-      expect([A.state.value, B.state.value]).toEqual(['2', 'x']);
+      expect([varA.state.value, varB.state.value]).toEqual(['2', 'x']);
 
-      A.setState({ query: '$B' });
-      expect(() => A.changeValueTo('1')).not.toThrow();
+      varA.setState({ query: '$B' });
+      expect(() => varA.changeValueTo('1')).not.toThrow();
 
-      expect(B.state.error).toBe('Circular dependency: B → A → B');
-      expect(A.calls + B.calls).toBeLessThan(10);
+      expect(varB.state.error).toBe('Circular dependency: B → A → B');
+      expect(varA.calls + varB.calls).toBeLessThan(10);
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
     });
   });
