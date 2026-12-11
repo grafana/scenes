@@ -1,5 +1,6 @@
 import { lastValueFrom } from 'rxjs';
 
+import { sceneGraph } from '../../core/sceneGraph';
 import { TestScene } from '../TestScene';
 import { SceneVariableSet } from '../sets/SceneVariableSet';
 import { ConstantVariable } from './ConstantVariable';
@@ -132,6 +133,28 @@ describe('ConstantVariable', () => {
 
       expect(varA.state.error).toBeUndefined();
       expect(varA.getValue()).toEqual(['$A', 'x']);
+    });
+  });
+
+  describe('When two variables reference each other', () => {
+    it('Should return the value as written on a nested read instead of overflowing the stack', () => {
+      const varA = new ConstantVariable({
+        name: 'A',
+        value: 'x $B',
+      });
+      const varB = new ConstantVariable({
+        name: 'B',
+        value: 'y $A',
+      });
+
+      const scene = new TestScene({
+        $variables: new SceneVariableSet({ variables: [varA, varB] }),
+      });
+
+      scene.activate();
+
+      expect(sceneGraph.interpolate(scene, '$A')).toBe('x y x $B');
+      expect(sceneGraph.interpolate(scene, '$B')).toBe('y x y $A');
     });
   });
 });
