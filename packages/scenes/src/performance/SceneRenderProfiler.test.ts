@@ -967,9 +967,10 @@ describe('SceneRenderProfiler - Interaction Profiling', () => {
       .mockReturnValueOnce(1000) // startInteraction
       .mockReturnValueOnce(1200); // stopInteraction
 
-    // Mock performance.mark and performance.measure
+    // Mock performance.mark, performance.measure and performance.clearMeasures (not implemented by jsdom)
     jest.spyOn(performance, 'mark').mockImplementation();
     jest.spyOn(performance, 'measure').mockImplementation();
+    Object.defineProperty(performance, 'clearMeasures', { value: jest.fn(), configurable: true, writable: true });
   });
 
   afterEach(() => {
@@ -1026,25 +1027,17 @@ describe('SceneRenderProfiler - Interaction Profiling', () => {
       );
     });
 
-    it('should create performance marks and measures', () => {
+    it('should create a performance measure and clear it from the timeline', () => {
       // Start a profile first, then interaction
       profiler.startProfile('test-profile');
       profiler.startInteraction(GROUPBY_DIMENSIONS_INTERACTION);
       profiler.stopInteraction();
 
-      expect(performance.mark).toHaveBeenCalledWith(
-        'groupby_dimensions_start',
-        expect.objectContaining({ startTime: expect.any(Number) })
-      );
-      expect(performance.mark).toHaveBeenCalledWith(
-        'groupby_dimensions_end',
-        expect.objectContaining({ startTime: expect.any(Number) })
-      );
-      expect(performance.measure).toHaveBeenCalledWith(
-        'Interaction_groupby_dimensions',
-        'groupby_dimensions_start',
-        'groupby_dimensions_end'
-      );
+      expect(performance.measure).toHaveBeenCalledWith('Interaction_groupby_dimensions', {
+        start: expect.any(Number),
+        end: expect.any(Number),
+      });
+      expect(performance.clearMeasures).toHaveBeenCalledWith('Interaction_groupby_dimensions');
     });
   });
 
