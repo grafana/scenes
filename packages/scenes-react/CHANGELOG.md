@@ -1,3 +1,15 @@
+# v9.3.3 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- fix(deps): update react monorepo [#1571](https://github.com/grafana/scenes/pull/1571) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 1
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+
+---
+
 # v9.0.0 (Fri Oct 23 2026)
 
 #### 💥 Breaking Change
