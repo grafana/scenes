@@ -429,6 +429,58 @@ describe('VizPanel', () => {
       expect(panel.state.options.showThresholds).toBe(true);
       expect(panel.state.options.option2).toBe('hello');
     });
+
+    it('Should apply fieldConfig updates from onPanelTypeChanged even when applyFieldConfig runs mid-load', async () => {
+      const nextPlugin = getTestPlugin2();
+      const prevImportPanelPlugin = mockImportPanelPlugin;
+      let resolveImport: (plugin: PanelPlugin) => void = () => {};
+      pluginToLoad = undefined;
+      mockImportPanelPlugin = jest.fn(
+        () =>
+          new Promise<PanelPlugin>((resolve) => {
+            resolveImport = (plugin) => {
+              pluginToLoad = plugin;
+              resolve(plugin);
+            };
+          })
+      );
+
+      const prevUnit = panel.state.fieldConfig.defaults.unit;
+      expect(prevUnit).not.toBe('percent');
+
+      nextPlugin.onPanelTypeChanged = (panelModel) => {
+        expect(panel.state.fieldConfig.defaults.unit).toBe(prevUnit);
+        panelModel.fieldConfig.defaults.unit = 'percent';
+        expect(panel.state.fieldConfig.defaults.unit).toBe(prevUnit);
+        return { showThresholds: true };
+      };
+
+      const rawData: PanelData = {
+        state: LoadingState.Done,
+        series: [
+          toDataFrame({
+            fields: [{ name: 'value', type: FieldType.number, values: [10, 20] }],
+          }),
+        ],
+        timeRange: getDefaultTimeRange(),
+      };
+
+      try {
+        const changePromise = panel.changePluginType('custom2-plugin-id');
+        // Simulate a render populating _dataWithFieldConfig before plugin loading finishes
+        const midLoadData = panel.applyFieldConfig(rawData);
+        expect(midLoadData.series[0].fields[0].config.unit).not.toBe('percent');
+
+        resolveImport(nextPlugin);
+        await changePromise;
+
+        expect(panel.state.fieldConfig.defaults.unit).toBe('percent');
+        const finalData = panel.applyFieldConfig(rawData);
+        expect(finalData.series[0].fields[0].config.unit).toBe('percent');
+      } finally {
+        mockImportPanelPlugin = prevImportPanelPlugin;
+      }
+    });
   });
 
   describe('getLegacyPanelId', () => {
