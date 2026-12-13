@@ -38,6 +38,7 @@ describe('parseUrlParam', () => {
   it('should parse RFC 3339 / ISO 8601 datetime strings without milliseconds and with offsets', () => {
     expect(parseUrlParam('2026-11-10T13:40:00Z')).toBe('2026-11-10T13:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00+02:00')).toBe('2026-11-10T11:40:00.000Z');
+    expect(parseUrlParam('2026-11-10T13:40:00 02:00')).toBe('2026-11-10T11:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00')).toBe('2026-11-10T13:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00.123456Z')).toBe('2026-11-10T13:40:00.123Z');
   });

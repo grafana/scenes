@@ -28,8 +28,13 @@ export function parseUrlParam(value: SceneObjectUrlValue): string | null {
     if (utcValue.isValid()) {
       return utcValue.toISOString();
     }
-  } else if (ISO_DATETIME_REGEX.test(value)) {
-    const utcValue = toUtc(value);
+  } else if (
+    ISO_DATETIME_REGEX.test(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? value.replace(/ (\d{2}:?\d{2})$/, '+$1') : value
+    )
+  ) {
+    const normalized = value.replace(/ (\d{2}:?\d{2})$/, '+$1');
+    const utcValue = toUtc(normalized);
     if (utcValue.isValid()) {
       return utcValue.toISOString();
     }
