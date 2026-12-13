@@ -2,6 +2,8 @@ import { toUtc } from '@grafana/data';
 import { SceneObjectUrlValue } from '../core/types';
 
 const INTERVAL_STRING_REGEX = /^\d+[yYmMsSwWhHdD]$/;
+const ISO_DATETIME_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i;
+const EPOCH_REGEX = /^-?\d+$/;
 
 export function parseUrlParam(value: SceneObjectUrlValue): string | null {
   if (typeof value !== 'string') {
@@ -26,6 +28,11 @@ export function parseUrlParam(value: SceneObjectUrlValue): string | null {
     if (utcValue.isValid()) {
       return utcValue.toISOString();
     }
+  } else if (ISO_DATETIME_REGEX.test(value)) {
+    const utcValue = toUtc(value);
+    if (utcValue.isValid()) {
+      return utcValue.toISOString();
+    }
   } else if (value.length === 19) {
     const utcValue = toUtc(value, 'YYYY-MM-DD HH:mm:ss');
     if (utcValue.isValid()) {
@@ -33,12 +40,16 @@ export function parseUrlParam(value: SceneObjectUrlValue): string | null {
     }
   } else if (value.length === 24) {
     const utcValue = toUtc(value);
-    return utcValue.toISOString();
+    if (utcValue.isValid()) {
+      return utcValue.toISOString();
+    }
   }
 
-  const epoch = parseInt(value, 10);
-  if (!isNaN(epoch)) {
-    return toUtc(epoch).toISOString();
+  if (EPOCH_REGEX.test(value)) {
+    const epoch = Number(value);
+    if (Number.isFinite(epoch)) {
+      return toUtc(epoch).toISOString();
+    }
   }
 
   return null;

@@ -34,4 +34,16 @@ describe('parseUrlParam', () => {
   it('should parse human readable date', () => {
     expect(parseUrlParam('2024-09-30 00:00:00')).toMatchInlineSnapshot(`"2024-09-30T00:00:00.000Z"`);
   });
+
+  it('should parse RFC 3339 / ISO 8601 datetime strings without milliseconds and with offsets', () => {
+    expect(parseUrlParam('2026-11-10T13:40:00Z')).toBe('2026-11-10T13:40:00.000Z');
+    expect(parseUrlParam('2026-11-10T13:40:00+02:00')).toBe('2026-11-10T11:40:00.000Z');
+    expect(parseUrlParam('2026-11-10T13:40:00')).toBe('2026-11-10T13:40:00.000Z');
+    expect(parseUrlParam('2026-11-10T13:40:00.123456Z')).toBe('2026-11-10T13:40:00.123Z');
+  });
+
+  it('should return null instead of 1970 epoch for invalid date strings', () => {
+    expect(parseUrlParam('2026-13-45T99:99:99Z')).toBeNull();
+    expect(parseUrlParam('2026-invalid')).toBeNull();
+  });
 });
