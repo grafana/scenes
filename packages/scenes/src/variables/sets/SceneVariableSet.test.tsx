@@ -1479,6 +1479,20 @@ describe('SceneVariableList', () => {
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
     });
 
+    it('Should clear the error when the cycle is fixed by removing a variable', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set } = setup([varA, varB], '$A');
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      set.setState({ variables: [varA] });
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varA.calls).toBe(1);
+      expect(varA.state.value).toBe('a');
+    });
+
     it('Should not notify dependents or log again when a cycle is detected again', () => {
       const varU = new FnVariable({ name: 'U', query: 'u' }, () => ['u1', 'u2']);
       const varA = new FnVariable({ name: 'A', query: '$B $U' }, () => ['a']);

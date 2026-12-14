@@ -146,6 +146,11 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     if (variablesToUpdateCountStart === 0 && this._variablesToUpdate.size > 0) {
       this._updateNextBatch();
     }
+
+    // Removing or replacing a variable can also break a cycle
+    if (this._cycleErrors.size > 0) {
+      this._checkIfCyclesFixed();
+    }
   };
 
   /**
