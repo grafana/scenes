@@ -4620,7 +4620,7 @@ __metadata:
     "@rollup/plugin-eslint": "npm:^9.2.0"
     "@rollup/plugin-node-resolve": "npm:^16.0.1"
     "@types/history": "npm:4.7.11"
-    "@types/lodash": "npm:4.17.24"
+    "@types/lodash": "npm:4.17.28"
     "@types/node": "npm:20.19.41"
     "@types/react": "npm:19.3.3"
     "@types/react-dom": "npm:19.3.0"
@@ -4663,7 +4663,7 @@ __metadata:
     "@rollup/plugin-json": "npm:^6.1.0"
     "@tanstack/react-virtual": "npm:^3.9.0"
     "@types/history": "npm:4.7.11"
-    "@types/lodash": "npm:4.17.24"
+    "@types/lodash": "npm:4.17.28"
     "@types/node": "npm:20.19.41"
     "@types/react": "npm:19.3.3"
     "@types/react-dom": "npm:19.3.0"
@@ -8882,10 +8882,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/lodash@npm:4.17.24":
-  version: 4.17.24
-  resolution: "@types/lodash@npm:4.17.24"
-  checksum: 10/0f2082565f60f9787eefc046edc38458054512be5a8b3584ef0bad5fd9e85d0ab55ec5a1fbfae1ed6ba015cf1f9e837d5fb4da1f99fc60b8f74b2a46146fb00f
+"@types/lodash@npm:4.17.28":
+  version: 4.17.28
+  resolution: "@types/lodash@npm:4.17.28"
+  checksum: 10/8164e097e5439a891ce126de06aa917c40f7758902394d780ea9fac66c5d383dda70e79182cf682d0842dc6cc5f22aee3539fe813df2a368d25cc2944038c90d
   languageName: node
   linkType: hard
 
