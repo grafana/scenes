@@ -1542,6 +1542,61 @@ describe('SceneVariableList', () => {
       expect(varC.state.value).toBe('c');
     });
 
+    it('Should keep watching a cycle created after an earlier deactivation', () => {
+      const varA = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB] }) });
+
+      let deactivate = scene.activate();
+      deactivate();
+      deactivate = scene.activate();
+
+      varA.setState({ query: '$B' });
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      deactivate();
+      scene.activate();
+
+      varB.setState({ query: 'static' });
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varB.state.error).toBeFalsy();
+    });
+
+    it('Should clear the error on activation when the cycle was fixed while inactive', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB] }) });
+
+      const deactivate = scene.activate();
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      deactivate();
+      varB.setState({ query: 'static' });
+      scene.activate();
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varB.state.error).toBeFalsy();
+      expect([varA.state.value, varB.state.value]).toEqual(['a', 'b']);
+    });
+
+    it('Should update the error when a variable outside the cycle is edited into it', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B $C' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: 'static' }, () => ['c']);
+      setup([varA, varB, varC], '$A');
+
+      expect(varC.state.error).toBeFalsy();
+
+      varC.setState({ query: '$A' });
+
+      expect([varA, varB, varC].map((v) => v.state.error)).toEqual([
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+      ]);
+    });
+
     it('Should not notify dependents or log again when a cycle is detected again', () => {
       const varU = new FnVariable({ name: 'U', query: 'u' }, () => ['u1', 'u2']);
       const varA = new FnVariable({ name: 'A', query: '$B $U' }, () => ['a']);
@@ -1550,6 +1605,8 @@ describe('SceneVariableList', () => {
 
       const notified = panel.state.didSomethingCount;
       const logged = errorSpy.mock.calls.length;
+      expect(notified).toBeGreaterThan(0);
+      expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
 
       varU.changeValueTo('u2');
 
