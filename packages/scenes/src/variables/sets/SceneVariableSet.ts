@@ -102,8 +102,9 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
 
     // Remember current variable values
     for (const variable of this.state.variables) {
-      // if the current variable is not in queue to update and validate and not being actively updated then the value is ok
-      if (!this._variablesToUpdate.has(variable) && !this._updating.has(variable)) {
+      // if the current variable is not in queue to update and validate and not being actively updated then the value is ok.
+      // Variables stopped by a cycle are not recorded, so they are checked again on activation.
+      if (!this._variablesToUpdate.has(variable) && !this._updating.has(variable) && !this._cycleErrors.has(variable)) {
         this._variableValueRecorder.recordCurrentValue(variable);
       }
     }
@@ -149,7 +150,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
 
     // Removing or replacing a variable can also break a cycle
     if (this._cycleErrors.size > 0) {
-      this._checkIfCyclesFixed();
+      this._reconcileCycles();
     }
   };
 
@@ -349,8 +350,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
    * Stop them with an error so dependent objects can continue, and watch them so the error clears once the cycle is fixed.
    */
   private _handleDependencyCycle(group: SceneVariable[]) {
-    const names = group.map((v) => v.state.name);
-    const message = `Circular dependency between ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const message = getCycleErrorMessage(group);
     const newlyStopped: SceneVariable[] = [];
 
     for (const variable of group) {
@@ -366,7 +366,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
       variable.setState({ loading: false, error: message });
       this._cycleErrors.set(variable, {
         message,
-        subscription: variable.subscribeToState(() => this._checkIfCyclesFixed()),
+        subscription: variable.subscribeToState(() => this._reconcileCycles()),
       });
       writeVariableTraceLog(variable, message);
       newlyStopped.push(variable);
@@ -385,15 +385,26 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
   }
 
   /**
-   * Called when a variable stopped by a cycle changes state, for example when its query is edited.
-   * Variables no longer in a cycle get their error cleared and are queued to update.
+   * Called when a variable stopped by a cycle changes state (for example its query is edited) or the set's variables change.
+   * Variables no longer in a cycle get their error cleared and are queued to update. Cycles that changed get the new error.
    */
-  private _checkIfCyclesFixed() {
+  private _reconcileCycles() {
+    if (!this.isActive) {
+      return;
+    }
+
     const cycles = this._findDependencyCycles();
+    const changedGroups = new Set<SceneVariable[]>();
     let queued = false;
 
-    for (const [variable, { message, subscription }] of this._cycleErrors) {
-      if (cycles.has(variable)) {
+    for (const [variable, { message, subscription }] of [...this._cycleErrors]) {
+      const group = cycles.get(variable);
+
+      if (group) {
+        const groupMessage = getCycleErrorMessage(group);
+        if (group.some((member) => this._cycleErrors.get(member)?.message !== groupMessage)) {
+          changedGroups.add(group);
+        }
         continue;
       }
 
@@ -410,7 +421,11 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
       }
     }
 
-    if (queued && this.isActive) {
+    for (const group of changedGroups) {
+      this._handleDependencyCycle(group);
+    }
+
+    if (queued && changedGroups.size === 0) {
       this._updateNextBatch();
     }
   }
@@ -574,6 +589,11 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
 export interface VariableUpdateInProgress {
   variable: SceneVariable;
   subscription?: Unsubscribable;
+}
+
+function getCycleErrorMessage(group: SceneVariable[]) {
+  const names = group.map((v) => v.state.name);
+  return `Circular dependency between ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 function writeVariableTraceLog(variable: SceneVariable, message: string, err?: Error) {
