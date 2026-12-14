@@ -33,6 +33,9 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
   /** Subscriptions to the state of each variable, to notice dependency changes such as an edited query */
   private _variableSubscriptions = new Map<SceneVariable, Unsubscribable>();
 
+  /** Set when dependencies changed and cycles need to be checked again before the next batch */
+  private _cyclesNeedCheck = false;
+
   /**
    * This makes sure SceneVariableSet's higher up in the chain notify us when parent level variables complete update batches.
    **/
@@ -146,6 +149,9 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
         }
         this._updating.delete(variable);
         this._variablesToUpdate.delete(variable);
+        if (this._cycleErrors.has(variable) && variable.state.error === this._cycleErrors.get(variable)) {
+          variable.setState({ error: null });
+        }
         this._cycleErrors.delete(variable);
         this._dependencyKeys.delete(variable);
         this._variableSubscriptions.get(variable)?.unsubscribe();
@@ -165,12 +171,10 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     }
 
     // Adding, removing or replacing variables can create or break a cycle
-    if (newState.variables !== oldState.variables) {
-      this._reconcileCycles();
-    }
+    const cyclesChanged = newState.variables !== oldState.variables && this._reconcileCycles();
 
-    // Only start a new batch if there was no batch already running
-    if (variablesToUpdateCountStart === 0 && this._variablesToUpdate.size > 0) {
+    // Only start a new batch if there was no batch already running, or stopping a cycle cancelled part of it
+    if ((variablesToUpdateCountStart === 0 || cyclesChanged) && this._variablesToUpdate.size > 0) {
       this._updateNextBatch();
     }
   };
@@ -214,6 +218,10 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
    * If one has a dependency that is currently in variablesToUpdate it will be skipped for now.
    */
   private _updateNextBatch() {
+    if (this._cyclesNeedCheck) {
+      this._reconcileCycles();
+    }
+
     for (const variable of this._variablesToUpdate) {
       if (!variable.validateAndUpdate) {
         console.error('Variable added to variablesToUpdate but does not have validateAndUpdate');
@@ -368,12 +376,23 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     this._variableSubscriptions.set(
       variable,
       variable.subscribeToState(() => {
-        if (getDependencyKey(variable) === this._dependencyKeys.get(variable)) {
+        const cycleError = this._cycleErrors.get(variable);
+        const dependenciesChanged = getDependencyKey(variable) !== this._dependencyKeys.get(variable);
+        // A direct refresh (for example from the variable editor) can clear the error of a variable that is still stopped
+        const cycleErrorLost = cycleError !== undefined && variable.state.error !== cycleError;
+
+        if (!dependenciesChanged && !cycleErrorLost) {
           return;
         }
 
-        this._reconcileCycles();
-        this._updateNextBatch();
+        // Checked after this state notification completes: updating the variable from inside its own notification
+        // would deliver the older state last to subscribers that come after this one
+        this._cyclesNeedCheck = true;
+        queueMicrotask(() => {
+          if (this._cyclesNeedCheck && this.isActive) {
+            this._updateNextBatch();
+          }
+        });
       })
     );
   }
@@ -382,9 +401,12 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
    * Checks the variables for dependency cycles. Called on activation and whenever dependencies change (for example an edited query).
    * Variables in a cycle can never finish loading (each waits for the other) and, once loaded, would re-trigger each other forever,
    * so they are stopped with an error. Variables no longer in a cycle get their error cleared and are queued to update.
+   * Returns true if any variable was stopped, cancelled or queued.
    */
-  private _reconcileCycles() {
+  private _reconcileCycles(): boolean {
+    this._cyclesNeedCheck = false;
     const cycles = this._findDependencyCycles();
+    let changed = false;
 
     for (const variable of this.state.variables) {
       this._dependencyKeys.set(variable, getDependencyKey(variable));
@@ -401,21 +423,29 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
         variable.setState({ error: null });
       }
 
-      if (variable.validateAndUpdate) {
+      if (variable.validateAndUpdate && !variable.isLazy) {
         this._variablesToUpdate.add(variable);
+        changed = true;
       }
     }
 
     for (const group of new Set(cycles.values())) {
-      this._stopCycle(group);
+      changed = this._stopCycle(group) || changed;
     }
+
+    return changed;
   }
 
-  private _stopCycle(group: SceneVariable[]) {
+  private _stopCycle(group: SceneVariable[]): boolean {
     const message = getCycleErrorMessage(group);
     const newlyStopped: SceneVariable[] = [];
+    let removedFromQueue = false;
 
     for (const variable of group) {
+      if (this._updating.has(variable) || this._variablesToUpdate.has(variable)) {
+        removedFromQueue = true;
+      }
+
       this._updating.get(variable)?.subscription?.unsubscribe();
       this._updating.delete(variable);
       this._variablesToUpdate.delete(variable);
@@ -431,7 +461,7 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     }
 
     if (newlyStopped.length === 0) {
-      return;
+      return removedFromQueue;
     }
 
     console.error(`SceneVariableSet: ${message}`);
@@ -439,6 +469,8 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     for (const variable of newlyStopped) {
       this._notifyDependentSceneObjects(variable);
     }
+
+    return true;
   }
 
   private _handleVariableValueChanged(variableThatChanged: SceneVariable, isValidationChange = false) {

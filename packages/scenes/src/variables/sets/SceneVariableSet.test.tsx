@@ -1309,6 +1309,7 @@ describe('SceneVariableList', () => {
     /** Computes its options from its interpolated query, so tests can make options depend on other values */
     class FnVariable extends MultiValueVariable<FnVariableState> {
       public calls = 0;
+      public isLazy = false;
       protected _variableDependency = new VariableDependencyConfig(this, { statePaths: ['query'] });
 
       public constructor(
@@ -1463,7 +1464,7 @@ describe('SceneVariableList', () => {
       ]);
     });
 
-    it('Should clear the error and update the variables once the cycle is fixed', () => {
+    it('Should clear the error and update the variables once the cycle is fixed', async () => {
       const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const { panel } = setup([varA, varB], '$A $B');
@@ -1471,6 +1472,7 @@ describe('SceneVariableList', () => {
       expect(varA.state.error).toBe('Circular dependency between A and B');
 
       varB.setState({ query: 'static' });
+      await Promise.resolve();
 
       expect(varA.state.error).toBeFalsy();
       expect(varB.state.error).toBeFalsy();
@@ -1493,7 +1495,7 @@ describe('SceneVariableList', () => {
       expect(varA.state.value).toBe('a');
     });
 
-    it('Should keep watching a cycle after the set is deactivated and activated again', () => {
+    it('Should keep watching a cycle after the set is deactivated and activated again', async () => {
       const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB] }) });
@@ -1506,12 +1508,13 @@ describe('SceneVariableList', () => {
       expect(varA.state.error).toBe('Circular dependency between A and B');
 
       varB.setState({ query: 'static' });
+      await Promise.resolve();
 
       expect(varA.state.error).toBeFalsy();
       expect([varA.state.value, varB.state.value]).toEqual(['a', 'b']);
     });
 
-    it('Should update the error when a cycle grows', () => {
+    it('Should update the error when a cycle grows', async () => {
       const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
@@ -1520,6 +1523,7 @@ describe('SceneVariableList', () => {
       expect(varC.state.error).toBeFalsy();
 
       varB.setState({ query: '$C' });
+      await Promise.resolve();
 
       expect([varA, varB, varC].map((v) => v.state.error)).toEqual([
         'Circular dependency between A, B and C',
@@ -1528,13 +1532,14 @@ describe('SceneVariableList', () => {
       ]);
     });
 
-    it('Should update the error when a cycle shrinks', () => {
+    it('Should update the error when a cycle shrinks', async () => {
       const varA = new FnVariable({ name: 'A', query: '$B $C' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
       setup([varA, varB, varC], '$A');
 
       varC.setState({ query: 'static' });
+      await Promise.resolve();
 
       expect(varA.state.error).toBe('Circular dependency between A and B');
       expect(varB.state.error).toBe('Circular dependency between A and B');
@@ -1542,7 +1547,7 @@ describe('SceneVariableList', () => {
       expect(varC.state.value).toBe('c');
     });
 
-    it('Should keep watching a cycle created after an earlier deactivation', () => {
+    it('Should keep watching a cycle created after an earlier deactivation', async () => {
       const varA = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [varA, varB] }) });
@@ -1552,12 +1557,14 @@ describe('SceneVariableList', () => {
       deactivate = scene.activate();
 
       varA.setState({ query: '$B' });
+      await Promise.resolve();
       expect(varA.state.error).toBe('Circular dependency between A and B');
 
       deactivate();
       scene.activate();
 
       varB.setState({ query: 'static' });
+      await Promise.resolve();
 
       expect(varA.state.error).toBeFalsy();
       expect(varB.state.error).toBeFalsy();
@@ -1580,7 +1587,7 @@ describe('SceneVariableList', () => {
       expect([varA.state.value, varB.state.value]).toEqual(['a', 'b']);
     });
 
-    it('Should update the error when a variable outside the cycle is edited into it', () => {
+    it('Should update the error when a variable outside the cycle is edited into it', async () => {
       const varA = new FnVariable({ name: 'A', query: '$B $C' }, () => ['a']);
       const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
       const varC = new FnVariable({ name: 'C', query: 'static' }, () => ['c']);
@@ -1589,12 +1596,82 @@ describe('SceneVariableList', () => {
       expect(varC.state.error).toBeFalsy();
 
       varC.setState({ query: '$A' });
+      await Promise.resolve();
 
       expect([varA, varB, varC].map((v) => v.state.error)).toEqual([
         'Circular dependency between A, B and C',
         'Circular dependency between A, B and C',
         'Circular dependency between A, B and C',
       ]);
+    });
+
+    it('Should continue the batch when adding a variable stops a variable that is loading', async () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a'], 10);
+      const varC = new FnVariable({ name: 'C', query: '$A' }, () => ['c']);
+      const { set } = setup([varA, varC], '$C');
+
+      expect(set.isVariableLoadingOrWaitingToUpdate(varA)).toBe(true);
+      expect(varC.calls).toBe(0);
+
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      set.setState({ variables: [varA, varC, varB] });
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+      expect(varC.calls).toBe(1);
+      expect(set.isVariableLoadingOrWaitingToUpdate(varC)).toBe(false);
+    });
+
+    it('Should deliver the cycle error as the latest state to all subscribers', async () => {
+      const varA = new FnVariable({ name: 'A', query: 'a' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      setup([varA, varB], '$A');
+
+      let latest = varA.state;
+      varA.subscribeToState((state) => (latest = state));
+
+      varA.setState({ query: '$B' });
+      await Promise.resolve();
+
+      expect(latest.error).toBe('Circular dependency between A and B');
+    });
+
+    it('Should not load a lazy variable when its cycle is fixed', async () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      varA.isLazy = true;
+      // Already on its final value, so updating B doesn't trigger A as a changed dependency
+      const varB = new FnVariable({ name: 'B', query: '$A', value: 'b', text: 'b' }, () => ['b']);
+      setup([varA, varB], '$B');
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      varB.setState({ query: 'static' });
+      await Promise.resolve();
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varA.calls).toBe(0);
+      expect(varB.calls).toBe(1);
+    });
+
+    it('Should clear the cycle error of a removed variable', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const { set } = setup([varA, varB], '$A');
+
+      set.setState({ variables: [varA] });
+
+      expect(varB.state.error).toBeFalsy();
+    });
+
+    it('Should restore the cycle error when a stopped variable loses it', async () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      setup([varA, varB], '$A');
+
+      // As done by a direct refresh, for example from the variable editor
+      varA.setState({ error: null });
+      await Promise.resolve();
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
     });
 
     it('Should not notify dependents or log again when a cycle is detected again', () => {
