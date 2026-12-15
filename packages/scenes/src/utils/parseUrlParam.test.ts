@@ -39,6 +39,7 @@ describe('parseUrlParam', () => {
     expect(parseUrlParam('2026-11-10T13:40:00Z')).toBe('2026-11-10T13:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00+02:00')).toBe('2026-11-10T11:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00 02:00')).toBe('2026-11-10T11:40:00.000Z');
+    expect(parseUrlParam('2026-11-10t13:40:00 02:00')).toBe('2026-11-10T11:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00')).toBe('2026-11-10T13:40:00.000Z');
     expect(parseUrlParam('2026-11-10T13:40:00.123456Z')).toBe('2026-11-10T13:40:00.123Z');
   });

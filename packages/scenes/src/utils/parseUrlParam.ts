@@ -30,7 +30,7 @@ export function parseUrlParam(value: SceneObjectUrlValue): string | null {
     }
   } else if (
     ISO_DATETIME_REGEX.test(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? value.replace(/ (\d{2}:?\d{2})$/, '+$1') : value
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/i.test(value) ? value.replace(/ (\d{2}:?\d{2})$/, '+$1') : value
     )
   ) {
     const normalized = value.replace(/ (\d{2}:?\d{2})$/, '+$1');
