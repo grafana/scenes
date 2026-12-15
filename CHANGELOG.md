@@ -1,3 +1,21 @@
+# v9.3.5 (Tue Dec 15 2026)
+
+#### 🐛 Bug Fix
+
+- ci: migrate get-vault-secrets to v2.2.1 [#1742](https://github.com/grafana/scenes/pull/1742) ([@eloymg](https://github.com/eloymg))
+- `@grafana/scenes`
+  - Variables: Stop self-referencing loops and detect circular dependencies [#1746](https://github.com/grafana/scenes/pull/1746) ([@harisrozajac](https://github.com/harisrozajac))
+- `@grafana/scenes-react`, `@grafana/scenes`
+  - chore(deps): update dependency @types/lodash to v4.17.28 [#1749](https://github.com/grafana/scenes/pull/1749) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 3
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- Eloy Moreno ([@eloymg](https://github.com/eloymg))
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+
+---
+
 # v9.3.4 (Fri Dec 11 2026)
 
 #### 🐛 Bug Fix

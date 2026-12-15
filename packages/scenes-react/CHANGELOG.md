@@ -1,3 +1,15 @@
+# v9.3.5 (Tue Dec 15 2026)
+
+#### 🐛 Bug Fix
+
+- chore(deps): update dependency @types/lodash to v4.17.28 [#1749](https://github.com/grafana/scenes/pull/1749) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 1
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+
+---
+
 # v9.3.3 (Fri Dec 11 2026)
 
 #### 🐛 Bug Fix
