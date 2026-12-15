@@ -194,6 +194,73 @@ describe.each([
         expect(locationUpdates.length).toBe(1);
       });
 
+      it('should keep updating url after the root is deactivated and activated again', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        // React StrictMode does this in development
+        scene.activate()();
+        deactivate = scene.activate();
+
+        obj.setState({ name: 'test2' });
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should keep its subscriptions on the first activation after init', () => {
+        scene = new SceneFlexLayout({ children: [new SceneFlexItem({ body: new TestObj({ name: 'test' }) })] });
+        const subscribeSpy = jest.spyOn(scene, 'subscribeToEvent');
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+        const callsAfterInit = subscribeSpy.mock.calls.length;
+
+        deactivate = scene.activate();
+
+        expect(subscribeSpy.mock.calls.length).toBe(callsAfterInit);
+      });
+
+      it('should keep updating url when the root was already active at init and activates again', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        firstDeactivate();
+        deactivate = scene.activate();
+
+        obj.setState({ name: 'test2' });
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should not update url after clean up when the root activates again', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+        urlManager.cleanUp(scene);
+
+        deactivate = scene.activate();
+        obj.setState({ name: 'test2' });
+
+        expect(locationUpdates.length).toBe(0);
+      });
+
       it('should remove stale URL key when object url key changes', () => {
         const obj = new DynamicKeyObj({ urlKey: 'custom1', value: 'value-a' });
         const keyPrefix = options?.namespace ? `${options.namespace}-` : '';

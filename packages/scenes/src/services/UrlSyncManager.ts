@@ -39,6 +39,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
   private _lastSyncedObjectKeys = new WeakMap<SceneObject, string[]>();
   private _sceneRoot?: SceneObject;
   private _subs: Subscription | undefined;
+  private _removeActivationHandler: (() => void) | undefined;
   private _lastLocation: Location | undefined;
   private _locationService: LocationService;
   private _paramsCache: UrlParamsCache;
@@ -59,33 +60,27 @@ export class UrlSyncManager implements UrlSyncManagerLike {
    * Updates the current scene state to match URL state.
    */
   public initSync(root: SceneObject) {
-    if (this._subs) {
-      writeSceneLog('UrlSyncManager', 'Unregister previous scene state subscription', this._sceneRoot?.state.key);
-      this._subs.unsubscribe();
-    }
-
     writeSceneLog('UrlSyncManager', 'init', root.state.key);
 
+    this._removeActivationHandler?.();
     this._sceneRoot = root;
-    this._subs = new Subscription();
+    this._subscribeToRoot(root);
 
-    this._subs.add(
-      root.subscribeToEvent(SceneObjectStateChangedEvent, (evt) => {
-        this.handleSceneObjectStateChanged(evt.payload.changedObject);
-      })
-    );
+    // Deactivating the root removes every listener on it, ours included. React StrictMode deactivates
+    // and activates scenes once in development, so subscribe again on each activation that follows a
+    // deactivation. The first activation of a root that was inactive here follows none, and keeps the
+    // subscriptions above so listeners on the root run in the same order as before.
+    let isFirstActivation = !root.isActive;
+    this._removeActivationHandler = root.addActivationHandler(() => {
+      if (isFirstActivation) {
+        isFirstActivation = false;
+        return;
+      }
 
-    this._subs.add(
-      root.subscribeToEvent(NewSceneObjectAddedEvent, (evt) => {
-        this.handleNewObject(evt.payload);
-      })
-    );
-
-    this._subs.add(
-      root.subscribeToEvent(SceneObjectRemovedEvent, (evt) => {
-        this.handleObjectRemoved(evt.payload);
-      })
-    );
+      if (this._sceneRoot === root) {
+        this._subscribeToRoot(root);
+      }
+    });
 
     this._urlKeyMapper.clear();
     this._lastSyncedObjectKeys = new WeakMap<SceneObject, string[]>();
@@ -111,6 +106,9 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     }
 
     writeSceneLog('UrlSyncManager', 'Clean up');
+
+    this._removeActivationHandler?.();
+    this._removeActivationHandler = undefined;
 
     if (this._subs) {
       this._subs.unsubscribe();
@@ -148,6 +146,33 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     syncStateFromUrl(sceneObj, this._paramsCache.getParams(), this._urlKeyMapper);
     this.cacheObjectUrlKeys(sceneObj);
+  }
+
+  private _subscribeToRoot(root: SceneObject) {
+    if (this._subs) {
+      writeSceneLog('UrlSyncManager', 'Unregister previous scene state subscription', this._sceneRoot?.state.key);
+      this._subs.unsubscribe();
+    }
+
+    this._subs = new Subscription();
+
+    this._subs.add(
+      root.subscribeToEvent(SceneObjectStateChangedEvent, (evt) => {
+        this.handleSceneObjectStateChanged(evt.payload.changedObject);
+      })
+    );
+
+    this._subs.add(
+      root.subscribeToEvent(NewSceneObjectAddedEvent, (evt) => {
+        this.handleNewObject(evt.payload);
+      })
+    );
+
+    this._subs.add(
+      root.subscribeToEvent(SceneObjectRemovedEvent, (evt) => {
+        this.handleObjectRemoved(evt.payload);
+      })
+    );
   }
 
   /**
