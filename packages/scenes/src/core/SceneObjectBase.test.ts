@@ -127,6 +127,21 @@ describe('SceneObject', () => {
     scene.activate();
   });
 
+  it('Should not call an activation handler after it is removed', () => {
+    const scene = new TestScene({ name: 'root' });
+    let calls = 0;
+
+    const removeHandler = scene.addActivationHandler(() => {
+      calls++;
+    });
+
+    scene.activate()();
+    removeHandler();
+    scene.activate()();
+
+    expect(calls).toBe(1);
+  });
+
   describe('When deactivated', () => {
     const scene = new TestScene({
       $data: new SceneDataNode({}),
