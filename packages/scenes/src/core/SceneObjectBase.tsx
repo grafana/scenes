@@ -355,8 +355,17 @@ export abstract class SceneObjectBase<TState extends SceneObjectState = SceneObj
   public addActivationHandler(handler: SceneActivationHandler): () => void {
     this._activationHandlers.push(handler);
 
+    let removed = false;
+
     return () => {
-      this._activationHandlers = this._activationHandlers.filter((h) => h !== handler);
+      const index = this._activationHandlers.indexOf(handler);
+      if (removed || index === -1) {
+        return;
+      }
+
+      removed = true;
+      // Copy instead of splicing, so a handler that removes itself while handlers run doesn't skip the next one
+      this._activationHandlers = this._activationHandlers.filter((_, i) => i !== index);
     };
   }
 

@@ -142,6 +142,39 @@ describe('SceneObject', () => {
     expect(calls).toBe(1);
   });
 
+  it('Removing an activation handler that was added twice should keep the other registration', () => {
+    const scene = new TestScene({ name: 'root' });
+    let calls = 0;
+    const handler = () => {
+      calls++;
+    };
+
+    const removeFirst = scene.addActivationHandler(handler);
+    scene.addActivationHandler(handler);
+
+    removeFirst();
+    removeFirst();
+    scene.activate()();
+
+    expect(calls).toBe(1);
+  });
+
+  it('Removing an activation handler while handlers run should not skip the next handler', () => {
+    const scene = new TestScene({ name: 'root' });
+    let secondCalls = 0;
+
+    const removeFirst = scene.addActivationHandler(() => {
+      removeFirst();
+    });
+    scene.addActivationHandler(() => {
+      secondCalls++;
+    });
+
+    scene.activate()();
+
+    expect(secondCalls).toBe(1);
+  });
+
   describe('When deactivated', () => {
     const scene = new TestScene({
       $data: new SceneDataNode({}),
