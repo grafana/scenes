@@ -116,6 +116,7 @@ describe('VizPanel', () => {
     const collapsed = true;
     const collapsible = true;
     const hoverHeader = true;
+    const noPadding = true;
     const description = 'description';
     const menu = new VizPanelMenu({});
     const title = 'title';
@@ -127,6 +128,7 @@ describe('VizPanel', () => {
       collapsed,
       collapsible,
       hoverHeader,
+      noPadding,
       description,
       menu,
     };
@@ -143,6 +145,7 @@ describe('VizPanel', () => {
     expect(panel.state.seriesLimit).toEqual(seriesLimit);
     expect(panel.state.collapsible).toEqual(collapsible);
     expect(panel.state.hoverHeader).toEqual(hoverHeader);
+    expect(panel.state.noPadding).toEqual(noPadding);
     expect(panel.state.description).toEqual(description);
     expect(panel.state.menu).toEqual(menu);
 
@@ -157,6 +160,7 @@ describe('VizPanel', () => {
     expect(panel.state.seriesLimit).toEqual(undefined);
     expect(panel.state.collapsible).toEqual(undefined);
     expect(panel.state.hoverHeader).toEqual(undefined);
+    expect(panel.state.noPadding).toEqual(undefined);
     expect(panel.state.description).toEqual(undefined);
     expect(panel.state.menu).toEqual(undefined);
 
