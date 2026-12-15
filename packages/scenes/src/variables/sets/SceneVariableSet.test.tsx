@@ -1358,12 +1358,12 @@ describe('SceneVariableList', () => {
       const job = new FnVariable({ name: 'job', query: '$job' }, (q) => (q === '1' ? ['2'] : ['1']));
       const { panel } = setup([job], '$job');
 
-      expect(job.calls).toBeLessThanOrEqual(2);
+      expect(job.calls).toBe(1);
       expect(job.state.error).toBeUndefined();
       expect(sceneGraph.hasVariableDependencyInLoadingState(panel)).toBe(false);
 
-      job.changeValueTo('1');
-      expect(job.calls).toBeLessThanOrEqual(4);
+      job.changeValueTo('2');
+      expect(job.calls).toBe(2);
     });
 
     it('Should not loop when a self-referencing All variable gets new options every query', () => {
@@ -1672,6 +1672,59 @@ describe('SceneVariableList', () => {
       await Promise.resolve();
 
       expect(varA.state.error).toBe('Circular dependency between A and B');
+    });
+
+    it('Should not query a cycle variable removed while the set was inactive', () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varC = new FnVariable({ name: 'C', query: '$B' }, () => ['c']);
+      const set = new SceneVariableSet({ variables: [varA, varB, varC] });
+      const scene = new TestScene({ $variables: set });
+
+      const deactivate = scene.activate();
+      expect(varB.state.error).toBe('Circular dependency between A and B');
+      const callsBefore = [varA.calls, varB.calls, varC.calls];
+
+      deactivate();
+      set.setState({ variables: [varA, varC] });
+      scene.activate();
+
+      expect(varB.state.error).toBeFalsy();
+      expect(varB.calls).toBe(callsBefore[1]);
+      expect(varC.calls).toBe(callsBefore[2]);
+      expect(varA.state.error).toBeFalsy();
+    });
+
+    it('Should detect a cycle created by renaming a variable', async () => {
+      const varA = new FnVariable({ name: 'A', query: '$C' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      const varX = new FnVariable({ name: 'D', query: '$B' }, () => ['x']);
+      setup([varA, varB, varX], '$B');
+
+      expect(varA.state.error).toBeFalsy();
+
+      varX.setState({ name: 'C' });
+      await Promise.resolve();
+
+      expect([varA, varB, varX].map((v) => v.state.error)).toEqual([
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+        'Circular dependency between A, B and C',
+      ]);
+    });
+
+    it('Should clear the error when a variable is renamed out of a cycle', async () => {
+      const varA = new FnVariable({ name: 'A', query: '$B' }, () => ['a']);
+      const varB = new FnVariable({ name: 'B', query: '$A' }, () => ['b']);
+      setup([varA, varB], '$A');
+
+      expect(varA.state.error).toBe('Circular dependency between A and B');
+
+      varB.setState({ name: 'B2' });
+      await Promise.resolve();
+
+      expect(varA.state.error).toBeFalsy();
+      expect(varB.state.error).toBeFalsy();
     });
 
     it('Should not notify dependents or log again when a cycle is detected again', () => {

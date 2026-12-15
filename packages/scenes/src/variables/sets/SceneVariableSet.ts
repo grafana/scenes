@@ -408,6 +408,17 @@ export class SceneVariableSet extends SceneObjectBase<SceneVariableSetState> imp
     const cycles = this._findDependencyCycles();
     let changed = false;
 
+    // Variables removed while the set was inactive are still tracked, but must not be queued
+    for (const [variable, message] of [...this._cycleErrors]) {
+      if (!this.state.variables.includes(variable)) {
+        this._cycleErrors.delete(variable);
+        this._dependencyKeys.delete(variable);
+        if (variable.state.error === message) {
+          variable.setState({ error: null });
+        }
+      }
+    }
+
     for (const variable of this.state.variables) {
       this._dependencyKeys.set(variable, getDependencyKey(variable));
     }
@@ -623,8 +634,9 @@ export interface VariableUpdateInProgress {
   subscription?: Unsubscribable;
 }
 
+/** Includes the variable's own name, since renaming a variable can also create or break a cycle */
 function getDependencyKey(variable: SceneVariable) {
-  return [...(variable.variableDependency?.getNames() ?? [])].sort().join(',');
+  return `${variable.state.name}:${[...(variable.variableDependency?.getNames() ?? [])].sort().join(',')}`;
 }
 
 function getCycleErrorMessage(group: SceneVariable[]) {
