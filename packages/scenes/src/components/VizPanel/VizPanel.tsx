@@ -155,6 +155,9 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
 
   // Not part of state as this is not serializable
   protected _panelContext?: PanelContext;
+  // The context extendPanelContext received. Instance state changes wrap it, so its getters
+  // and later writes stay visible.
+  private _basePanelContext?: PanelContext;
   /**
    * The plugin this panel has adopted: options have been migrated and defaulted against it, so it
    * deliberately lags state.pluginId while a viz type change is still loading.
@@ -489,9 +492,12 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   }
 
   public getPanelContext(): PanelContext {
-    this._panelContext ??= this.buildPanelContext();
+    if (!this._panelContext) {
+      this._basePanelContext = this.buildPanelContext();
+      this._panelContext = this._basePanelContext;
+    }
 
-    return this._panelContext!;
+    return this._panelContext;
   }
 
   public onTimeRangeChange = (timeRange: AbsoluteTimeRange) => {
@@ -765,11 +771,11 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   };
 
   private _onInstanceStateChange = (state: any) => {
-    if (this._panelContext) {
-      this._panelContext = {
-        ...this._panelContext,
-        instanceState: state,
-      };
+    if (this._panelContext && this._basePanelContext) {
+      this._basePanelContext.instanceState = state;
+      // A new identity so context consumers re-render. A spread copy would turn getters into values
+      // and miss later writes, so every read and write still goes to the one base object.
+      this._panelContext = new Proxy(this._basePanelContext, {});
     }
 
     this.setState({ _pluginInstanceState: state });
