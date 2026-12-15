@@ -60,6 +60,10 @@ export class UrlSyncManager implements UrlSyncManagerLike {
    * Updates the current scene state to match URL state.
    */
   public initSync(root: SceneObject) {
+    if (this._subs) {
+      writeSceneLog('UrlSyncManager', 'Unregister previous scene state subscription', this._sceneRoot?.state.key);
+    }
+
     writeSceneLog('UrlSyncManager', 'init', root.state.key);
 
     this._removeActivationHandler?.();
@@ -78,6 +82,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
       }
 
       if (this._sceneRoot === root) {
+        writeSceneLog('UrlSyncManager', 'Root reactivated, subscribe again', root.state.key);
         this._subscribeToRoot(root);
       }
     });
@@ -149,11 +154,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
   }
 
   private _subscribeToRoot(root: SceneObject) {
-    if (this._subs) {
-      writeSceneLog('UrlSyncManager', 'Unregister previous scene state subscription', this._sceneRoot?.state.key);
-      this._subs.unsubscribe();
-    }
-
+    this._subs?.unsubscribe();
     this._subs = new Subscription();
 
     this._subs.add(
