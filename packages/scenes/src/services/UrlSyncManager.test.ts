@@ -213,6 +213,56 @@ describe.each([
         expect(locationService.getSearchObject()[paramName]).toBe('test2');
       });
 
+      it('should update url for state changed while the root was inactive', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        // Under StrictMode, children activate again before the root and can change state then
+        scene.activate()();
+        obj.setState({ name: 'test2' });
+        deactivate = scene.activate();
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should update url for state changed while the root was inactive when it was active at init', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        firstDeactivate();
+        obj.setState({ name: 'test2' });
+        deactivate = scene.activate();
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should not write unchanged state to the url when the root activates again', () => {
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: new TestObj({ name: 'test' }) })],
+        });
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        scene.activate()();
+        deactivate = scene.activate();
+
+        expect(locationUpdates.length).toBe(0);
+      });
+
       it('should keep its subscriptions on the first activation after init', () => {
         scene = new SceneFlexLayout({ children: [new SceneFlexItem({ body: new TestObj({ name: 'test' }) })] });
         const subscribeSpy = jest.spyOn(scene, 'subscribeToEvent');
