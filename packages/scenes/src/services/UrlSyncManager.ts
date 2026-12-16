@@ -40,7 +40,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
   private _sceneRoot?: SceneObject;
   private _subs: Subscription | undefined;
   private _removeActivationHandler: (() => void) | undefined;
-  private _urlStateBeforeDeactivation: Map<SceneObject, string> | undefined;
+  private _urlStateBeforeDeactivation: Map<SceneObject, string | undefined> | undefined;
   private _lastLocation: Location | undefined;
   private _locationService: LocationService;
   private _paramsCache: UrlParamsCache;
@@ -163,6 +163,10 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     syncStateFromUrl(sceneObj, this._paramsCache.getParams(), this._urlKeyMapper);
     this.cacheObjectUrlKeys(sceneObj);
+
+    if (this._urlStateBeforeDeactivation) {
+      getUrlStatePerObject(sceneObj, this._urlStateBeforeDeactivation);
+    }
   }
 
   private _subscribeToRoot(root: SceneObject) {
@@ -197,8 +201,13 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     }
 
     const visitNode = (obj: SceneObject) => {
-      const previous = before.get(obj);
-      if (obj.urlSync && previous !== undefined && previous !== JSON.stringify(obj.urlSync.getUrlState())) {
+      // We missed any NewSceneObjectAddedEvent for it, so sync it from the URL as that event would
+      if (!before.has(obj)) {
+        this.handleNewObject(obj);
+        return;
+      }
+
+      if (obj.urlSync && before.get(obj) !== JSON.stringify(obj.urlSync.getUrlState())) {
         this.handleSceneObjectStateChanged(obj);
       }
 
@@ -333,13 +342,12 @@ class UrlParamsCache {
   }
 }
 
-function getUrlStatePerObject(root: SceneObject): Map<SceneObject, string> {
-  const result = new Map<SceneObject, string>();
-
+function getUrlStatePerObject(
+  root: SceneObject,
+  result = new Map<SceneObject, string | undefined>()
+): Map<SceneObject, string | undefined> {
   const visitNode = (obj: SceneObject) => {
-    if (obj.urlSync) {
-      result.set(obj, JSON.stringify(obj.urlSync.getUrlState()));
-    }
+    result.set(obj, obj.urlSync ? JSON.stringify(obj.urlSync.getUrlState()) : undefined);
 
     obj.forEachChild(visitNode);
   };

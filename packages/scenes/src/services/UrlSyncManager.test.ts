@@ -8,7 +8,7 @@ import { SceneTimeRange } from '../core/SceneTimeRange';
 import { SceneObjectState, SceneObjectUrlSyncHandler, SceneObjectUrlValues } from '../core/types';
 
 import { SceneObjectUrlSyncConfig } from './SceneObjectUrlSyncConfig';
-import { SceneObjectRemovedEvent, UrlSyncManager } from './UrlSyncManager';
+import { NewSceneObjectAddedEvent, SceneObjectRemovedEvent, UrlSyncManager } from './UrlSyncManager';
 import { activateFullSceneTree } from '../utils/test/activateFullSceneTree';
 import { updateUrlStateAndSyncState } from '../../utils/test/updateUrlStateAndSyncState';
 
@@ -312,6 +312,24 @@ describe.each([
 
         const paramName = !options ? 'name' : `${options.namespace}-name`;
         expect(locationService.getSearchObject()[paramName]).toBe('test');
+      });
+
+      it('should sync an object added while the root was inactive from the url', () => {
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        locationService.partial({ [paramName]: 'from-url' });
+
+        scene = new SceneFlexLayout({ children: [] });
+
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        scene.activate()();
+        const obj = new TestObj({ name: 'test' });
+        scene.setState({ children: [new SceneFlexItem({ body: obj })] });
+        obj.publishEvent(new NewSceneObjectAddedEvent(obj), true);
+        deactivate = scene.activate();
+
+        expect(obj.state.name).toBe('from-url');
       });
 
       it('should not update url after clean up when the root activates again', () => {
