@@ -249,6 +249,22 @@ describe.each([
         expect(locationService.getSearchObject()[paramName]).toBe('test2');
       });
 
+      it('should keep the state of an object added without an event when the root activates again', () => {
+        scene = new SceneFlexLayout({ children: [] });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        const obj = new TestObj({ name: 'test', optional: 'keep' });
+        scene.setState({ children: [new SceneFlexItem({ body: obj })] });
+
+        firstDeactivate();
+        deactivate = scene.activate();
+
+        expect(obj.state.optional).toBe('keep');
+      });
+
       it('should not write unchanged state to the url when the root activates again', () => {
         scene = new SceneFlexLayout({
           children: [new SceneFlexItem({ body: new TestObj({ name: 'test' }) })],
