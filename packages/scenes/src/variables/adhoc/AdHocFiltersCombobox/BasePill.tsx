@@ -153,9 +153,6 @@ export const getBasePillStyles = (theme: GrafanaTheme2) => ({
   pillIcon: css({
     marginInline: theme.spacing(0.5),
     cursor: 'pointer',
-    '&:hover': {
-      color: theme.colors.text.primary,
-    },
   }),
   mutedPillValue: css({
     color: theme.colors.text.disabled,
@@ -176,9 +173,6 @@ export const getBasePillStyles = (theme: GrafanaTheme2) => ({
     marginInline: theme.spacing(0.5),
     cursor: 'pointer',
     color: theme.colors.text.disabled,
-    '&:hover': {
-      color: theme.colors.text.disabled,
-    },
   }),
   ...getNonApplicablePillStyles(theme),
 });
