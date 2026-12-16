@@ -101,7 +101,8 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     // Sync current url with state
     this.handleNewObject(this._sceneRoot);
 
-    // The current activation of an active root has no deactivation handler of ours to save its state
+    // The current activation of an active root has no deactivation handler of ours to save its state,
+    // so save it now and keep it current while we have listeners
     this._urlStateBeforeDeactivation = root.isActive ? getUrlStatePerObject(root) : undefined;
 
     if (this._options.updateUrlOnInit) {
@@ -252,6 +253,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     }
 
     const newUrlState = changedObject.urlSync.getUrlState();
+    this._urlStateBeforeDeactivation?.set(changedObject, JSON.stringify(newUrlState));
     const searchParams = this._locationService.getSearch();
     const mappedUpdated: SceneObjectUrlValues = {};
     const nextKeys: string[] = [];

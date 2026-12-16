@@ -295,6 +295,25 @@ describe.each([
         expect(locationService.getSearchObject()[paramName]).toBe('test2');
       });
 
+      it('should update url for state changed back while inactive when the root was active at init', () => {
+        const obj = new TestObj({ name: 'test' });
+        scene = new SceneFlexLayout({
+          children: [new SceneFlexItem({ body: obj })],
+        });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        obj.setState({ name: 'test2' });
+        firstDeactivate();
+        obj.setState({ name: 'test' });
+        deactivate = scene.activate();
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test');
+      });
+
       it('should not update url after clean up when the root activates again', () => {
         const obj = new TestObj({ name: 'test' });
         scene = new SceneFlexLayout({
