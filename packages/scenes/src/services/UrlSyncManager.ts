@@ -10,6 +10,7 @@ import { UniqueUrlKeyMapper } from './UniqueUrlKeyMapper';
 import { getUrlState, isUrlValueEqual, syncStateFromUrl } from './utils';
 import { BusEventWithPayload } from '@grafana/data';
 import { useMemo } from 'react';
+import { getClosest } from '../core/sceneGraph/utils';
 
 export interface UrlSyncManagerLike {
   initSync(root: SceneObject): void;
@@ -164,8 +165,11 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     syncStateFromUrl(sceneObj, this._paramsCache.getParams(), this._urlKeyMapper);
     this.cacheObjectUrlKeys(sceneObj);
 
-    // Objects missing from the saved state are skipped on reactivation, so save the new ones
-    if (this._urlStateBeforeDeactivation) {
+    // Objects missing from the saved state are skipped on reactivation, so save the new ones. Skip an
+    // object not yet attached under the root: its URL state can differ once attached, such as an
+    // inherited time zone, and would look like a change on reactivation.
+    const root = this._sceneRoot;
+    if (this._urlStateBeforeDeactivation && getClosest(sceneObj, (obj) => obj === root || undefined)) {
       for (const [obj, urlState] of getUrlStatePerObject(sceneObj)) {
         this._urlStateBeforeDeactivation.set(obj, urlState);
       }
