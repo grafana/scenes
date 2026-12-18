@@ -337,7 +337,8 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
           return (
             <ErrorBoundaryAlert
               title={plugin.meta.hasUpdate ? outdatedPluginError : undefined}
-              dependencies={[plugin, data]}
+              // The fallback data can be the same object as the next good data, so also reset when the error clears
+              dependencies={[plugin, data, fieldConfigError !== undefined]}
             >
               <PluginContextProvider meta={plugin.meta}>
                 {fieldConfigError !== undefined && <RethrowError error={fieldConfigError} />}

@@ -31,7 +31,7 @@ import { SceneDataNode } from '../../core/SceneDataNode';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { SeriesVisibilityChangeMode } from '@grafana/ui';
 import { SceneTimeRange } from '../../core/SceneTimeRange';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { RefreshEvent } from '@grafana/runtime';
 import { VizPanelMenu } from './VizPanelMenu';
 import { SceneDataTransformer } from '../../querying/SceneDataTransformer';
@@ -1017,6 +1017,31 @@ describe('VizPanel', () => {
         expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
         expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
       });
+    });
+
+    it('clears a field config error when the fixed config returns the same data object', async () => {
+      const data = getDataNodeWithTestData();
+      panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+        pluginId: 'custom-plugin-id',
+        $timeRange: new SceneTimeRange(),
+        $data: data,
+      });
+      pluginToLoad = getTestPlugin1();
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const applyFieldConfig = jest.spyOn(panel, 'applyFieldConfig').mockImplementation(() => {
+        throw new Error('bad override');
+      });
+
+      render(<panel.Component model={panel} />);
+      // The boundary resets once more when the plugin finishes loading, which replaces the alert element
+      await waitFor(() => expect(screen.getByText('An unexpected error happened')).toBeInTheDocument());
+
+      // The error fallback is the raw data, so returning it keeps the boundary's data dependency the same
+      applyFieldConfig.mockImplementation(() => data.state.data!);
+      act(() => panel.forceRender());
+
+      expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+      consoleError.mockRestore();
     });
 
     describe('Non data plugin', () => {
