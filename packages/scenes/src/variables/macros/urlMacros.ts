@@ -23,8 +23,8 @@ export class UrlMacro implements FormatVariable {
         return new UrlStateFormatter(location.search);
       case 'path':
         return subUrl + location.pathname;
-      // The browser location is used instead of the configured root_url so the values match the address the
-      // user actually reached Grafana through, which is what links to services on the same host need.
+      // protocol through origin use the browser location instead of the configured root_url, so the values match the
+      // address the user actually reached Grafana through, which is what links to services on the same host need.
       case 'protocol':
         return window.location.protocol.replace(/:$/, '');
       case 'hostname':
