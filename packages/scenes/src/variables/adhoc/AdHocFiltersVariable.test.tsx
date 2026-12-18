@@ -5143,4 +5143,116 @@ describe('group-by', () => {
       expect(screen.getByLabelText(filtersVar.state.name)).toBe(getAdHocInputElement());
     });
   });
+
+  describe('grouped options initial scroll visibility', () => {
+    const origGetBoundingClientRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    const origScrollTo = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo');
+    const origResizeObserver = globalThis.ResizeObserver;
+
+    beforeAll(() => {
+      // Simulate the 38px loading placeholder measurement on initial open alongside a long (>300px) option list
+      Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({
+          width: 200,
+          height: 38,
+          top: 0,
+          left: 0,
+          bottom: 38,
+          right: 200,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        }),
+      });
+      Object.defineProperty(Element.prototype, 'scrollTo', {
+        configurable: true,
+        value(options?: ScrollToOptions) {
+          if (typeof options === 'object' && options?.top !== undefined) {
+            (this as HTMLElement).scrollTop = options.top;
+          }
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 38 });
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 200 });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 760 });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 38 });
+      globalThis.ResizeObserver = class {
+        public observe() {}
+        public unobserve() {}
+        public disconnect() {}
+      } as unknown as typeof ResizeObserver;
+    });
+
+    afterAll(() => {
+      if (origGetBoundingClientRect) {
+        Object.defineProperty(Element.prototype, 'getBoundingClientRect', origGetBoundingClientRect);
+      }
+      if (origOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetHeight);
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
+      }
+      if (origScrollHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      }
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeight);
+      }
+      if (origScrollTo) {
+        Object.defineProperty(Element.prototype, 'scrollTo', origScrollTo);
+      } else {
+        delete (Element.prototype as unknown as Record<string, unknown>).scrollTo;
+      }
+      globalThis.ResizeObserver = origResizeObserver;
+    });
+
+    it('keeps the first group label visible at scrollTop 0 when opening a long list of grouped options', async () => {
+      const groupedKeys = [
+        ...Array.from({ length: 10 }, (_, idx) => ({
+          text: `person_${idx}`,
+          value: `person_${idx}`,
+          group: 'People',
+        })),
+        ...Array.from({ length: 10 }, (_, idx) => ({
+          text: `animal_${idx}`,
+          value: `animal_${idx}`,
+          group: 'Animals',
+        })),
+      ];
+
+      let resolveKeys!: (value: { replace: boolean; values: typeof groupedKeys }) => void;
+
+      setup({
+        layout: 'combobox',
+        getTagKeysProvider: () =>
+          new Promise((resolve) => {
+            resolveKeys = resolve;
+          }),
+      });
+
+      const input = await screen.findByTestId('data-testid ad hoc filters combobox filter input');
+      await userEvent.click(input);
+      await screen.findByText('Loading options...');
+
+      await act(async () => {
+        resolveKeys({
+          replace: true,
+          values: groupedKeys,
+        });
+      });
+
+      const groupLabel = await screen.findByText('People');
+      expect(groupLabel).toBeInTheDocument();
+
+      const listbox = await screen.findByRole('listbox');
+      const dropdownWrapper = listbox.parentElement as HTMLElement;
+      expect(dropdownWrapper.scrollTop).toBe(0);
+    });
+  });
 });
