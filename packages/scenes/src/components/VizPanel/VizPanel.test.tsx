@@ -994,6 +994,7 @@ describe('VizPanel', () => {
       afterEach(() => {
         consoleError.mockRestore();
         mockImportPanelPlugin = jest.fn(() => Promise.resolve(undefined));
+        mockPluginCache = {};
       });
 
       it('shows the error on the panel when the plugin comes from the cache', async () => {
@@ -1016,6 +1017,36 @@ describe('VizPanel', () => {
         expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
         expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
         expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
+      });
+
+      it('ignores a failure from a load that a later plugin change replaced', async () => {
+        let rejectMigration: (err: Error) => void = () => {};
+        const slowPlugin = getTestPlugin1();
+        slowPlugin.setMigrationHandler(
+          () =>
+            new Promise((_, reject) => {
+              rejectMigration = reject;
+            })
+        );
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom-plugin-id': slowPlugin, 'custom2-plugin-id': getTestPlugin2() };
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the slow migration
+          pluginVersion: '0.9.0',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => rejectMigration(new Error('late migration failure')));
+
+        expect(screen.getByText('My custom2 panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
       });
     });
 
