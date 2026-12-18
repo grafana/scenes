@@ -3,6 +3,10 @@ import { SceneObject } from '../../core/types';
 import { FormatVariable } from '../interpolation/formatRegistry';
 import { CustomVariableValue } from '../types';
 
+/**
+ * Handles expressions like ${__url}, ${__url.path}, ${__url.params} and the location fields
+ * ${__url.protocol}, ${__url.hostname}, ${__url.port}, ${__url.host}, ${__url.origin} and ${__url.subPath}.
+ */
 export class UrlMacro implements FormatVariable {
   public state: { name: string; type: string };
 
@@ -19,6 +23,20 @@ export class UrlMacro implements FormatVariable {
         return new UrlStateFormatter(location.search);
       case 'path':
         return subUrl + location.pathname;
+      // protocol through origin use the browser location instead of the configured root_url, so the values match the
+      // address the user actually reached Grafana through, which is what links to services on the same host need.
+      case 'protocol':
+        return window.location.protocol.replace(/:$/, '');
+      case 'hostname':
+        return window.location.hostname;
+      case 'port':
+        return window.location.port;
+      case 'host':
+        return window.location.host;
+      case 'origin':
+        return window.location.origin;
+      case 'subPath':
+        return subUrl;
       case '':
       default:
         return subUrl + location.pathname + location.search;
