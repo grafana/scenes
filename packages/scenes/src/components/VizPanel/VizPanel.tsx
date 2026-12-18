@@ -433,6 +433,11 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       isAfterPluginChange: isAfterPluginChange ?? false,
     });
 
+    // Data processed with another plugin, such as the error placeholder, lacks this plugin's field config
+    if (this._plugin !== plugin) {
+      this._dataWithFieldConfig = undefined;
+    }
+
     this._plugin = plugin;
     this._pluginAdoptionFailed = false;
 

@@ -1067,6 +1067,35 @@ describe('VizPanel', () => {
         expect(screen.getByText('An unexpected error happened')).toBeInTheDocument();
       });
 
+      it('applies the real plugin field config when an options edit fixes the adoption', async () => {
+        const plugin = getTestPlugin1({ alertStates: true, annotations: true });
+        plugin.setMigrationHandler((panel) => {
+          if (panel.options.option2 === 'bad') {
+            throw new Error('bad options');
+          }
+          return panel.options;
+        });
+        pluginToLoad = plugin;
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the migration
+          pluginVersion: '0.9.0',
+          options: { option2: 'bad' },
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        act(() => panel.onOptionsChange({ option2: 'good' }));
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panelProps?.data.annotations).toBeDefined();
+        expect(panelProps?.data.alertState).toBeDefined();
+        expect(panelProps?.data.series[0].fields[0].config.unit).toBe('flop');
+      });
+
       it('does not hand out the error placeholder as the panel plugin', async () => {
         const plugin = getTestPlugin1();
         pluginToLoad = plugin;
