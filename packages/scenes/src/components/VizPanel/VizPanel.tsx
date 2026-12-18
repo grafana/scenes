@@ -162,7 +162,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   private _plugin?: PanelPlugin;
   /** The in-flight import, so concurrent callers share one. */
   private _pluginImport?: { pluginId: string; promise: Promise<PanelPlugin> };
-  /** Counts _loadPlugin calls, so a failure from an older load cannot replace a newer one. */
+  /** Counts _loadPlugin calls, so an older load cannot replace a newer one. */
   private _pluginLoadId = 0;
   /** Adopting the plugin threw, so _plugin is a placeholder that shows the error. */
   private _pluginAdoptionFailed = false;
@@ -270,7 +270,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       // Plugin was loaded from cache
       const endPluginLoadCallback = profiler?.onPluginLoadStart(pluginId);
       endPluginLoadCallback?.(plugin, true);
-      this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+      this._pluginLoaded(loadId, plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
         this._onPluginLoadedError(loadId, pluginId, err)
       );
     } else {
@@ -283,11 +283,11 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
         // End profiling plugin load (not from cache)
         endPluginLoadCallback?.(result, false);
 
-        this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+        this._pluginLoaded(loadId, result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
           this._onPluginLoadedError(loadId, pluginId, err)
         );
       } catch (err: unknown) {
-        this._pluginLoaded(getPanelPluginNotFound(pluginId)).catch((loadedErr) =>
+        this._pluginLoaded(loadId, getPanelPluginNotFound(pluginId)).catch((loadedErr) =>
           this._onPluginLoadedError(loadId, pluginId, loadedErr)
         );
 
@@ -364,11 +364,17 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   }
 
   private async _pluginLoaded(
+    loadId: number,
     plugin: PanelPlugin,
     overwriteOptions?: DeepPartial<{}>,
     overwriteFieldConfig?: FieldConfigSource,
     isAfterPluginChange?: boolean
   ) {
+    // A later load replaced this one while it waited on the import
+    if (loadId !== this._pluginLoadId) {
+      return;
+    }
+
     const { options, fieldConfig, title, pluginVersion, _UNSAFE_customMigrationHandler } = this.state;
 
     const panel: PanelModel = {
@@ -397,6 +403,11 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     if (plugin.onPanelMigration && needsMigration && !isAfterPluginChange) {
       // These migration handlers also mutate panel.fieldConfig to migrate fieldConfig
       panel.options = await plugin.onPanelMigration(panel);
+
+      // A later load replaced this one while it waited on the migration, and adopting it would write stale state
+      if (loadId !== this._pluginLoadId) {
+        return;
+      }
     }
 
     // Some panels mutate the transformations on the panel as part of migrations.

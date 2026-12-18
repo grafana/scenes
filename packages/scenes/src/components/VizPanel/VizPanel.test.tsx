@@ -1071,6 +1071,38 @@ describe('VizPanel', () => {
         expect(screen.getByText('My custom2 panel')).toBeInTheDocument();
         expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
       });
+
+      it('ignores a success from a load that a later plugin change replaced', async () => {
+        let resolveMigration: (options: {}) => void = () => {};
+        const slowPlugin = getTestPlugin1();
+        slowPlugin.setMigrationHandler(
+          () =>
+            new Promise((resolve) => {
+              resolveMigration = resolve;
+            })
+        );
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom-plugin-id': slowPlugin, 'custom2-plugin-id': getTestPlugin2() };
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the slow migration
+          pluginVersion: '0.9.0',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => resolveMigration({ option2: 'from the replaced load' }));
+
+        expect(panel.state.pluginId).toBe('custom2-plugin-id');
+        expect(panel.getPlugin()?.meta.id).toBe('custom2-plugin-id');
+        expect(panel.state.options).not.toHaveProperty('option2', 'from the replaced load');
+        expect(screen.getByText('My custom2 panel')).toBeInTheDocument();
+      });
     });
 
     it('clears a field config error when the fixed config returns the same data object', async () => {
