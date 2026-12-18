@@ -212,7 +212,7 @@ Use a string similar to the following to update the current scene URL with a new
 
 This will generate a URL with preserved url state but with the drilldown-id query parameter updated to the interpolated value for this specific data link.
 
-The location fields read the browser address bar rather than the configured `root_url`, so they resolve to whatever address the user reached Grafana through. Use them to link to services that run next to Grafana without hard coding a hostname:
+The protocol, hostname, port, host and origin fields read the browser address bar rather than the configured `root_url`, so they resolve to whatever address the user reached Grafana through. `${__url.subPath}` comes from the server configuration. Use them to link to services that run next to Grafana without hard coding a hostname:
 
 - `${__url.protocol}://${__url.hostname}:9090` links to a Prometheus on the same host
 - `${__url.origin}${__url.subPath}/d/other-dashboard` is an absolute link to another dashboard
