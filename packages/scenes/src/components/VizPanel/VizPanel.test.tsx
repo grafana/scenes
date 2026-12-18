@@ -1,6 +1,7 @@
 import React from 'react';
 
 import {
+  CoreApp,
   FieldConfigProperty,
   FieldType,
   LoadingState,
@@ -27,7 +28,7 @@ import { getPanelPlugin } from '../../../utils/test/__mocks__/pluginMocks';
 import { VizPanel, VizPanelState } from './VizPanel';
 import { SceneDataNode } from '../../core/SceneDataNode';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
-import { SeriesVisibilityChangeMode } from '@grafana/ui';
+import { type PanelContext, SeriesVisibilityChangeMode } from '@grafana/ui';
 import { SceneTimeRange } from '../../core/SceneTimeRange';
 import { act, render, screen } from '@testing-library/react';
 import { RefreshEvent } from '@grafana/runtime';
@@ -774,6 +775,67 @@ describe('VizPanel', () => {
         matcher: { id: 'byName', options: 'A' },
         properties: [{ id: 'color', value: { mode: 'fixed', fixedColor: 'red' } }],
       });
+    });
+  });
+
+  describe('panel context after an instance state change', () => {
+    it('returns a new context with the latest instance state', () => {
+      const panel = new VizPanel({ pluginId: 'custom-plugin-id' });
+      const before = panel.getPanelContext();
+
+      before.onInstanceStateChange!({ step: 1 });
+      const after = panel.getPanelContext();
+
+      expect(after).not.toBe(before);
+      expect(after.instanceState).toEqual({ step: 1 });
+      expect(panel.state._pluginInstanceState).toEqual({ step: 1 });
+    });
+
+    it('keeps getters installed by extendPanelContext live', () => {
+      let app = CoreApp.PanelEditor;
+      const panel = new VizPanel({
+        pluginId: 'custom-plugin-id',
+        extendPanelContext: (_, context) => {
+          Object.defineProperty(context, 'app', { enumerable: true, configurable: true, get: () => app });
+        },
+      });
+
+      panel.getPanelContext().onInstanceStateChange!({ step: 1 });
+      app = CoreApp.Dashboard;
+
+      expect(panel.getPanelContext().app).toBe(CoreApp.Dashboard);
+    });
+
+    it('shows values that extendPanelContext writes after the change', () => {
+      let extended: PanelContext | undefined;
+      const panel = new VizPanel({
+        pluginId: 'custom-plugin-id',
+        extendPanelContext: (_, context) => {
+          extended = context;
+        },
+      });
+
+      panel.getPanelContext().onInstanceStateChange!({ step: 1 });
+      const onAddAdHocFilter = jest.fn();
+      extended!.onAddAdHocFilter = onAddAdHocFilter;
+
+      expect(panel.getPanelContext().onAddAdHocFilter).toBe(onAddAdHocFilter);
+    });
+
+    it('keeps every property in a spread of the context', () => {
+      const panel = new VizPanel({
+        pluginId: 'custom-plugin-id',
+        extendPanelContext: (_, context) => {
+          Object.defineProperty(context, 'app', { enumerable: true, configurable: true, get: () => CoreApp.Dashboard });
+        },
+      });
+
+      panel.getPanelContext().onInstanceStateChange!({ step: 1 });
+      const copy = { ...panel.getPanelContext() };
+
+      expect(copy.app).toBe(CoreApp.Dashboard);
+      expect(copy.instanceState).toEqual({ step: 1 });
+      expect(copy.onInstanceStateChange).toBeDefined();
     });
   });
 
