@@ -352,8 +352,21 @@ export abstract class SceneObjectBase<TState extends SceneObjectState = SceneObj
    * Allows external code to register code that is executed on activate and deactivate. This allow you
    * to wire up scene objects that need to respond to state changes in other objects from the outside.
    **/
-  public addActivationHandler(handler: SceneActivationHandler) {
+  public addActivationHandler(handler: SceneActivationHandler): () => void {
     this._activationHandlers.push(handler);
+
+    let removed = false;
+
+    return () => {
+      const index = this._activationHandlers.indexOf(handler);
+      if (removed || index === -1) {
+        return;
+      }
+
+      removed = true;
+      // Copy instead of splicing, so a handler that removes itself while handlers run doesn't skip the next one
+      this._activationHandlers = this._activationHandlers.filter((_, i) => i !== index);
+    };
   }
 
   /**
