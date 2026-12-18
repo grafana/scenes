@@ -932,6 +932,52 @@ describe('VizPanel', () => {
         expect(panelProps?.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
         expect(panelProps?.data.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
       });
+
+      it('should not render panel component when data is not ready to display', async () => {
+        const data = Object.assign(getDataNodeWithTestData(), { isDataReadyToDisplay: () => false });
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          key: 'panel-1',
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: data,
+        });
+
+        pluginToLoad = getTestPlugin1();
+
+        render(<panel.Component model={panel} />);
+
+        expect(await screen.findByTestId('custom-plugin-id-panel-1')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+        expect(panelRenderCount).toBe(0);
+      });
+
+      it('should render panel component before data is ready when plugin sets renderBeforeData', async () => {
+        const timeRange = new SceneTimeRange({ from: '2022-01-01T00:00:00.000Z', to: '2022-01-02T00:00:00.000Z' });
+        const data = Object.assign(new SceneDataNode({ data: undefined }), { isDataReadyToDisplay: () => false });
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: timeRange,
+          $data: data,
+        });
+
+        pluginToLoad = Object.assign(getTestPlugin1(), { renderBeforeData: true });
+
+        render(<panel.Component model={panel} />);
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panelRenderCount).toBe(1);
+        expect(panelProps?.data.state).toBe(LoadingState.NotStarted);
+        expect(panelProps?.timeRange).toEqual(timeRange.state.value);
+        expect(panelProps?.data.timeRange).toEqual(timeRange.state.value);
+
+        act(() => {
+          data.setState({ data: getTestData() });
+        });
+
+        expect(panelProps?.data.state).toBe(LoadingState.Loading);
+        expect(panelProps?.timeRange).toEqual(timeRange.state.value);
+        expect(panelProps?.data.timeRange).toEqual(timeRange.state.value);
+      });
     });
 
     describe('Non data plugin', () => {
