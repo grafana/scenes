@@ -2,6 +2,7 @@ import React from 'react';
 
 import {
   FieldConfigProperty,
+  FieldMatcherID,
   FieldType,
   LoadingState,
   PanelPlugin,
@@ -931,6 +932,38 @@ describe('VizPanel', () => {
         // Verify panel props time range comes from data time range
         expect(panelProps?.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
         expect(panelProps?.data.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
+      });
+      it('shows a field config error on the panel only and recovers when the config is fixed', async () => {
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+          // byNames reads names from its options, so missing options make applyFieldOverrides throw
+          fieldConfig: { defaults: {}, overrides: [{ matcher: { id: FieldMatcherID.byNames }, properties: [] }] },
+        });
+
+        pluginToLoad = getTestPlugin1();
+        // React logs the error the boundary catches
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        render(
+          <>
+            <panel.Component model={panel} />
+            <div>Sibling panel</div>
+          </>
+        );
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.getByText('Sibling panel')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+
+        act(() => {
+          panel.onFieldConfigChange({ defaults: {}, overrides: [] }, true);
+        });
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
+        consoleError.mockRestore();
       });
     });
 
