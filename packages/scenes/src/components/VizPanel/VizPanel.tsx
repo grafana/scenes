@@ -162,6 +162,10 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   private _plugin?: PanelPlugin;
   /** The in-flight import, so concurrent callers share one. */
   private _pluginImport?: { pluginId: string; promise: Promise<PanelPlugin> };
+  /** Counts _loadPlugin calls, so an older load cannot replace a newer one. */
+  private _pluginLoadId = 0;
+  /** Adopting the plugin threw, so _plugin is a placeholder that shows the error. */
+  private _pluginAdoptionFailed = false;
   private _prevData?: PanelData;
   private _dataWithFieldConfig?: PanelData;
   private _structureRev = 0;
@@ -230,9 +234,21 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   }
 
   private _onActivate() {
-    if (!this._plugin) {
+    if (!this._plugin || this._pluginAdoptionFailed) {
       this._loadPlugin(this.state.pluginId);
     }
+
+    // Options and field config can be fixed in place, for example by applying panel JSON, so try again
+    this._subs.add(
+      this.subscribeToState((newState, prevState) => {
+        if (
+          this._pluginAdoptionFailed &&
+          (newState.fieldConfig !== prevState.fieldConfig || newState.options !== prevState.options)
+        ) {
+          this._loadPlugin(newState.pluginId);
+        }
+      })
+    );
   }
 
   public forceRender(): void {
@@ -248,12 +264,15 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   ) {
     const profiler = this.getProfiler();
     const plugin = loadPanelPluginSync(pluginId);
+    const loadId = ++this._pluginLoadId;
 
     if (plugin) {
       // Plugin was loaded from cache
       const endPluginLoadCallback = profiler?.onPluginLoadStart(pluginId);
       endPluginLoadCallback?.(plugin, true);
-      this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+      this._pluginLoaded(loadId, plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+        this._onPluginLoadedError(loadId, pluginId, err)
+      );
     } else {
       try {
         // Start profiling plugin load - get end callback
@@ -264,15 +283,33 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
         // End profiling plugin load (not from cache)
         endPluginLoadCallback?.(result, false);
 
-        this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+        this._pluginLoaded(loadId, result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+          this._onPluginLoadedError(loadId, pluginId, err)
+        );
       } catch (err: unknown) {
-        this._pluginLoaded(getPanelPluginNotFound(pluginId));
+        this._pluginLoaded(loadId, getPanelPluginNotFound(pluginId)).catch((loadedErr) =>
+          this._onPluginLoadedError(loadId, pluginId, loadedErr)
+        );
 
-        if (err instanceof Error) {
+        if (err instanceof Error && loadId === this._pluginLoadId) {
           this.setState({ _pluginLoadError: err.message });
         }
       }
     }
+  }
+
+  /**
+   * A throw while adopting the plugin, for example from a saved field config with the wrong shape, would
+   * otherwise leave the panel loading forever. Show it on this panel instead, and keep the saved state as is.
+   */
+  private _onPluginLoadedError(loadId: number, pluginId: string, err: unknown) {
+    if (loadId !== this._pluginLoadId) {
+      return;
+    }
+
+    this._plugin = getPanelPluginLoadError(pluginId, err);
+    this._pluginAdoptionFailed = true;
+    this.forceRender();
   }
 
   /**
@@ -327,11 +364,17 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   }
 
   private async _pluginLoaded(
+    loadId: number,
     plugin: PanelPlugin,
     overwriteOptions?: DeepPartial<{}>,
     overwriteFieldConfig?: FieldConfigSource,
     isAfterPluginChange?: boolean
   ) {
+    // A later load replaced this one while it waited on the import
+    if (loadId !== this._pluginLoadId) {
+      return;
+    }
+
     const { options, fieldConfig, title, pluginVersion, _UNSAFE_customMigrationHandler } = this.state;
 
     const panel: PanelModel = {
@@ -360,6 +403,11 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     if (plugin.onPanelMigration && needsMigration && !isAfterPluginChange) {
       // These migration handlers also mutate panel.fieldConfig to migrate fieldConfig
       panel.options = await plugin.onPanelMigration(panel);
+
+      // A later load replaced this one while it waited on the migration, and adopting it would write stale state
+      if (loadId !== this._pluginLoadId) {
+        return;
+      }
     }
 
     // Some panels mutate the transformations on the panel as part of migrations.
@@ -385,7 +433,13 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       isAfterPluginChange: isAfterPluginChange ?? false,
     });
 
+    // Data processed with another plugin, such as the error placeholder, lacks this plugin's field config
+    if (this._plugin !== plugin) {
+      this._dataWithFieldConfig = undefined;
+    }
+
     this._plugin = plugin;
+    this._pluginAdoptionFailed = false;
 
     this.setState({
       $data,
@@ -446,7 +500,9 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   private _resolvePluginSync(): PanelPlugin | undefined {
     const { pluginId } = this.state;
 
-    return this._plugin?.meta.id === pluginId ? this._plugin : loadPanelPluginSync(pluginId);
+    const adopted = this._pluginAdoptionFailed ? undefined : this._plugin;
+
+    return adopted?.meta.id === pluginId ? adopted : loadPanelPluginSync(pluginId);
   }
 
   /**
@@ -593,6 +649,13 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
           return;
         });
 
+    // After a failed adoption _plugin is the error placeholder, and defaults from it can throw on the saved
+    // field config. The state change loads the real plugin again, and that load applies its defaults.
+    if (this._pluginAdoptionFailed) {
+      this.setState({ options: nextOptions, _renderCounter: (this.state._renderCounter ?? 0) + 1 });
+      return;
+    }
+
     const withDefaults = getPanelOptionsWithDefaults({
       plugin: this._plugin!,
       currentOptions: nextOptions,
@@ -611,6 +674,15 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
 
     // When replace is true, we want to replace the entire field config. Default will be applied.
     const nextFieldConfig = replace ? fieldConfigUpdate : merge(cloneDeep(fieldConfig), fieldConfigUpdate);
+
+    // After a failed adoption _plugin is the error placeholder. It registers none of the plugin's field config,
+    // so defaults from it would drop saved custom config. The state change loads the real plugin again, and
+    // that load applies its defaults.
+    if (this._pluginAdoptionFailed) {
+      this._dataWithFieldConfig = undefined;
+      this.setState({ fieldConfig: nextFieldConfig });
+      return;
+    }
 
     const withDefaults = getPanelOptionsWithDefaults({
       plugin: this._plugin!,
@@ -847,6 +919,15 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
 
     return context;
   }
+}
+
+/** A plugin whose panel rethrows the load error, so the panel's error boundary shows it. */
+function getPanelPluginLoadError(id: string, error: unknown): PanelPlugin {
+  const plugin = getPanelPluginNotFound(id);
+  plugin.panel = () => {
+    throw error;
+  };
+  return plugin;
 }
 
 function getPanelPluginNotFound(id: string): PanelPlugin {

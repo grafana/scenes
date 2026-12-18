@@ -20,6 +20,7 @@ import {
 import { config, getAppEvents } from '@grafana/runtime';
 import { PanelChrome, ErrorBoundaryAlert, PanelContextProvider, Tooltip, useStyles2, Icon } from '@grafana/ui';
 
+import { emptyPanelData } from '../../core/SceneDataNode';
 import { sceneGraph } from '../../core/sceneGraph';
 import { isSceneObject, SceneComponentProps, SceneLayout, SceneObject } from '../../core/types';
 
@@ -117,7 +118,16 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   );
 
   const dataWithSeriesLimit = useDataWithSeriesLimit(rawData.data, seriesLimit, seriesLimitShowAll);
-  const dataWithFieldConfig = model.applyFieldConfig(dataWithSeriesLimit);
+  // A throw here would skip the ErrorBoundaryAlert below and take down the whole page,
+  // so keep it and rethrow it inside the boundary to show the error on this panel only.
+  let dataWithFieldConfig: PanelData;
+  let fieldConfigError: unknown;
+  try {
+    dataWithFieldConfig = model.applyFieldConfig(dataWithSeriesLimit);
+  } catch (err) {
+    fieldConfigError = err;
+    dataWithFieldConfig = dataWithSeriesLimit ?? emptyPanelData;
+  }
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const timeZone = sceneTimeRange.getTimeZone();
   const timeRange = model.getTimeRange(dataWithFieldConfig);
@@ -327,10 +337,12 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
           return (
             <ErrorBoundaryAlert
               title={plugin.meta.hasUpdate ? outdatedPluginError : undefined}
-              dependencies={[plugin, data]}
+              // The fallback data can be the same object as the next good data, so also reset when the error clears
+              dependencies={[plugin, data, fieldConfigError !== undefined]}
             >
               <PluginContextProvider meta={plugin.meta}>
-                {isReadyToRender && (
+                {fieldConfigError !== undefined && <RethrowError error={fieldConfigError} />}
+                {fieldConfigError === undefined && isReadyToRender && (
                   <PanelComponent
                     id={panelId}
                     data={data}
@@ -499,6 +511,10 @@ export function useClearPreviousData(
   cache.series = data.series;
   cache.annotations = data.annotations;
   cache.sources = retainedSources.slice();
+}
+
+function RethrowError({ error }: { error: unknown }): null {
+  throw error;
 }
 
 function useDataWithSeriesLimit(data: PanelData | undefined, seriesLimit?: number, showAllSeries?: boolean) {

@@ -2,6 +2,8 @@ import React from 'react';
 
 import {
   FieldConfigProperty,
+  FieldConfigSource,
+  FieldMatcherID,
   FieldType,
   LoadingState,
   PanelPlugin,
@@ -29,7 +31,7 @@ import { SceneDataNode } from '../../core/SceneDataNode';
 import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { SeriesVisibilityChangeMode } from '@grafana/ui';
 import { SceneTimeRange } from '../../core/SceneTimeRange';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { RefreshEvent } from '@grafana/runtime';
 import { VizPanelMenu } from './VizPanelMenu';
 import { SceneDataTransformer } from '../../querying/SceneDataTransformer';
@@ -932,6 +934,291 @@ describe('VizPanel', () => {
         expect(panelProps?.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
         expect(panelProps?.data.timeRange.from.toISOString()).toEqual('2022-01-01T00:00:00.000Z');
       });
+      it('shows a field config error on the panel only and recovers when the config is fixed', async () => {
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+          // byNames reads names from its options, so missing options make applyFieldOverrides throw
+          fieldConfig: { defaults: {}, overrides: [{ matcher: { id: FieldMatcherID.byNames }, properties: [] }] },
+        });
+
+        pluginToLoad = getTestPlugin1();
+        // React logs the error the boundary catches
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        render(
+          <>
+            <panel.Component model={panel} />
+            <div>Sibling panel</div>
+          </>
+        );
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.getByText('Sibling panel')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+
+        act(() => {
+          panel.onFieldConfigChange({ defaults: {}, overrides: [] }, true);
+        });
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
+        consoleError.mockRestore();
+      });
+    });
+
+    describe('when adopting the plugin throws', () => {
+      // Apps can pass any field config; an override without properties makes getPanelOptionsWithDefaults throw
+      const brokenFieldConfig = {
+        defaults: {},
+        overrides: [{ matcher: { id: FieldMatcherID.byName, options: 'value' } }],
+      } as unknown as FieldConfigSource;
+
+      const renderBrokenPanel = () => {
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+          fieldConfig: brokenFieldConfig,
+        });
+
+        render(<panel.Component model={panel} />);
+      };
+
+      let consoleError: jest.SpyInstance;
+      beforeEach(() => {
+        // React logs the error the boundary catches
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      });
+      afterEach(() => {
+        consoleError.mockRestore();
+        mockImportPanelPlugin = jest.fn(() => Promise.resolve(undefined));
+        mockPluginCache = {};
+      });
+
+      it('shows the error on the panel when the plugin comes from the cache', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+        expect(panel.state.fieldConfig).toBe(brokenFieldConfig);
+      });
+
+      it('shows the error on the panel when the plugin is imported', async () => {
+        const plugin = getTestPlugin1();
+        pluginToLoad = undefined;
+        mockImportPanelPlugin = jest.fn(() => Promise.resolve(plugin));
+
+        renderBrokenPanel();
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+        expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
+      });
+
+      it('loads the plugin again when the field config is fixed in place', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        // Applying panel JSON on a v2 dashboard sets the fixed state on the same panel
+        act(() => panel.setState({ fieldConfig: { defaults: {}, overrides: [] } }));
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
+      });
+
+      it('keeps custom field config when the field config is fixed through onFieldConfigChange', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        const customOverride = {
+          matcher: { id: FieldMatcherID.byName, options: 'value' },
+          properties: [{ id: 'custom.customProp3', value: 'from override' }],
+        };
+        act(() =>
+          panel.onFieldConfigChange(
+            { defaults: { custom: { customProp3: 'from defaults' } }, overrides: [customOverride] },
+            true
+          )
+        );
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panel.state.fieldConfig.defaults.custom).toEqual(
+          expect.objectContaining({ customProp3: 'from defaults' })
+        );
+        expect(panel.state.fieldConfig.overrides).toEqual([customOverride]);
+      });
+
+      it('accepts an options edit while the field config is still broken', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        expect(() => act(() => panel.onOptionsChange({ option2: 'edited' }))).not.toThrow();
+        expect(panel.state.options.option2).toBe('edited');
+        expect(screen.getByText('An unexpected error happened')).toBeInTheDocument();
+      });
+
+      it('applies the real plugin field config when an options edit fixes the adoption', async () => {
+        const plugin = getTestPlugin1({ alertStates: true, annotations: true });
+        plugin.setMigrationHandler((panel) => {
+          if (panel.options.option2 === 'bad') {
+            throw new Error('bad options');
+          }
+          return panel.options;
+        });
+        pluginToLoad = plugin;
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the migration
+          pluginVersion: '0.9.0',
+          options: { option2: 'bad' },
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        act(() => panel.onOptionsChange({ option2: 'good' }));
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panelProps?.data.annotations).toBeDefined();
+        expect(panelProps?.data.alertState).toBeDefined();
+        expect(panelProps?.data.series[0].fields[0].config.unit).toBe('flop');
+      });
+
+      it('does not hand out the error placeholder as the panel plugin', async () => {
+        const plugin = getTestPlugin1();
+        pluginToLoad = plugin;
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        expect(await panel.getPluginAsync()).toBe(plugin);
+      });
+
+      it('ignores a failure from a load that a later plugin change replaced', async () => {
+        let rejectMigration: (err: Error) => void = () => {};
+        const slowPlugin = getTestPlugin1();
+        slowPlugin.setMigrationHandler(
+          () =>
+            new Promise((_, reject) => {
+              rejectMigration = reject;
+            })
+        );
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom-plugin-id': slowPlugin, 'custom2-plugin-id': getTestPlugin2() };
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the slow migration
+          pluginVersion: '0.9.0',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => rejectMigration(new Error('late migration failure')));
+
+        expect(screen.getByText('My custom2 panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
+      });
+
+      it('ignores an import failure from a load that a later plugin change replaced', async () => {
+        let rejectImport: (err: Error) => void = () => {};
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom2-plugin-id': getTestPlugin2() };
+        mockImportPanelPlugin = jest.fn(
+          () =>
+            new Promise((_, reject) => {
+              rejectImport = reject;
+            })
+        );
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => rejectImport(new Error('late import failure')));
+
+        expect(panel.state._pluginLoadError).toBeUndefined();
+        expect(panel.getPlugin()?.meta.id).toBe('custom2-plugin-id');
+      });
+
+      it('ignores a success from a load that a later plugin change replaced', async () => {
+        let resolveMigration: (options: {}) => void = () => {};
+        const slowPlugin = getTestPlugin1();
+        slowPlugin.setMigrationHandler(
+          () =>
+            new Promise((resolve) => {
+              resolveMigration = resolve;
+            })
+        );
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom-plugin-id': slowPlugin, 'custom2-plugin-id': getTestPlugin2() };
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          // An older version makes the panel run the slow migration
+          pluginVersion: '0.9.0',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => resolveMigration({ option2: 'from the replaced load' }));
+
+        expect(panel.state.pluginId).toBe('custom2-plugin-id');
+        expect(panel.getPlugin()?.meta.id).toBe('custom2-plugin-id');
+        expect(panel.state.options).not.toHaveProperty('option2', 'from the replaced load');
+        expect(screen.getByText('My custom2 panel')).toBeInTheDocument();
+      });
+    });
+
+    it('clears a field config error when the fixed config returns the same data object', async () => {
+      const data = getDataNodeWithTestData();
+      panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+        pluginId: 'custom-plugin-id',
+        $timeRange: new SceneTimeRange(),
+        $data: data,
+      });
+      pluginToLoad = getTestPlugin1();
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const applyFieldConfig = jest.spyOn(panel, 'applyFieldConfig').mockImplementation(() => {
+        throw new Error('bad override');
+      });
+
+      render(<panel.Component model={panel} />);
+      // The boundary resets once more when the plugin finishes loading, which replaces the alert element
+      await waitFor(() => expect(screen.getByText('An unexpected error happened')).toBeInTheDocument());
+
+      // The error fallback is the raw data, so returning it keeps the boundary's data dependency the same
+      applyFieldConfig.mockImplementation(() => data.state.data!);
+      act(() => panel.forceRender());
+
+      expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+      consoleError.mockRestore();
     });
 
     describe('Non data plugin', () => {
