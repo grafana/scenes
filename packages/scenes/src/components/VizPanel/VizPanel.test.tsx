@@ -481,6 +481,48 @@ describe('VizPanel', () => {
         mockImportPanelPlugin = prevImportPanelPlugin;
       }
     });
+
+    it('Should invalidate cached fieldConfig frames after plugin change even without onPanelTypeChanged', async () => {
+      const nextPlugin = getTestPlugin2();
+      const prevImportPanelPlugin = mockImportPanelPlugin;
+      let resolveImport: (plugin: PanelPlugin) => void = () => {};
+      pluginToLoad = undefined;
+      mockImportPanelPlugin = jest.fn(
+        () =>
+          new Promise<PanelPlugin>((resolve) => {
+            resolveImport = (plugin) => {
+              pluginToLoad = plugin;
+              resolve(plugin);
+            };
+          })
+      );
+
+      const rawData: PanelData = {
+        state: LoadingState.Done,
+        series: [
+          toDataFrame({
+            fields: [{ name: 'value', type: FieldType.number, values: [10, 20] }],
+          }),
+        ],
+        timeRange: getDefaultTimeRange(),
+      };
+
+      try {
+        const changePromise = panel.changePluginType('custom2-plugin-id');
+        // Populate _dataWithFieldConfig while the new plugin is still loading
+        panel.applyFieldConfig(rawData);
+
+        resolveImport(nextPlugin);
+        await changePromise;
+
+        expect(panel.applyFieldConfig(rawData).series[0].fields[0].config.custom).toHaveProperty(
+          'customPropInOtherPlugin',
+          false
+        );
+      } finally {
+        mockImportPanelPlugin = prevImportPanelPlugin;
+      }
+    });
   });
 
   describe('getLegacyPanelId', () => {
