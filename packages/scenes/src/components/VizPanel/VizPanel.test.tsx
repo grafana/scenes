@@ -2,6 +2,7 @@ import React from 'react';
 
 import {
   FieldConfigProperty,
+  FieldConfigSource,
   FieldMatcherID,
   FieldType,
   LoadingState,
@@ -964,6 +965,57 @@ describe('VizPanel', () => {
         expect(await screen.findByText('My custom panel')).toBeInTheDocument();
         expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
         consoleError.mockRestore();
+      });
+    });
+
+    describe('when adopting the plugin throws', () => {
+      // Apps can pass any field config; an override without properties makes getPanelOptionsWithDefaults throw
+      const brokenFieldConfig = {
+        defaults: {},
+        overrides: [{ matcher: { id: FieldMatcherID.byName, options: 'value' } }],
+      } as unknown as FieldConfigSource;
+
+      const renderBrokenPanel = () => {
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+          fieldConfig: brokenFieldConfig,
+        });
+
+        render(<panel.Component model={panel} />);
+      };
+
+      let consoleError: jest.SpyInstance;
+      beforeEach(() => {
+        // React logs the error the boundary catches
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      });
+      afterEach(() => {
+        consoleError.mockRestore();
+        mockImportPanelPlugin = jest.fn(() => Promise.resolve(undefined));
+      });
+
+      it('shows the error on the panel when the plugin comes from the cache', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+        expect(panel.state.fieldConfig).toBe(brokenFieldConfig);
+      });
+
+      it('shows the error on the panel when the plugin is imported', async () => {
+        const plugin = getTestPlugin1();
+        pluginToLoad = undefined;
+        mockImportPanelPlugin = jest.fn(() => Promise.resolve(plugin));
+
+        renderBrokenPanel();
+
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+        expect(screen.queryByText('My custom panel')).not.toBeInTheDocument();
+        expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
       });
     });
 

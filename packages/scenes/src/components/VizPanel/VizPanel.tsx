@@ -253,7 +253,9 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       // Plugin was loaded from cache
       const endPluginLoadCallback = profiler?.onPluginLoadStart(pluginId);
       endPluginLoadCallback?.(plugin, true);
-      this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+      this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+        this._onPluginLoadedError(pluginId, err)
+      );
     } else {
       try {
         // Start profiling plugin load - get end callback
@@ -264,15 +266,28 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
         // End profiling plugin load (not from cache)
         endPluginLoadCallback?.(result, false);
 
-        this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+        this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange).catch((err) =>
+          this._onPluginLoadedError(pluginId, err)
+        );
       } catch (err: unknown) {
-        this._pluginLoaded(getPanelPluginNotFound(pluginId));
+        this._pluginLoaded(getPanelPluginNotFound(pluginId)).catch((loadedErr) =>
+          this._onPluginLoadedError(pluginId, loadedErr)
+        );
 
         if (err instanceof Error) {
           this.setState({ _pluginLoadError: err.message });
         }
       }
     }
+  }
+
+  /**
+   * A throw while adopting the plugin, for example from a saved field config with the wrong shape, would
+   * otherwise leave the panel loading forever. Show it on this panel instead, and keep the saved state as is.
+   */
+  private _onPluginLoadedError(pluginId: string, err: unknown) {
+    this._plugin = getPanelPluginLoadError(pluginId, err);
+    this.forceRender();
   }
 
   /**
@@ -847,6 +862,15 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
 
     return context;
   }
+}
+
+/** A plugin whose panel rethrows the load error, so the panel's error boundary shows it. */
+function getPanelPluginLoadError(id: string, error: unknown): PanelPlugin {
+  const plugin = getPanelPluginNotFound(id);
+  plugin.panel = () => {
+    throw error;
+  };
+  return plugin;
 }
 
 function getPanelPluginNotFound(id: string): PanelPlugin {
