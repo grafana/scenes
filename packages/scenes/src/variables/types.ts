@@ -106,6 +106,11 @@ export interface SceneVariables extends SceneObject<SceneVariableSetState> {
 
 export class SceneVariableValueChangedEvent extends BusEventWithPayload<SceneVariable> {
   public static type = 'scene-variable-changed-value';
+
+  /**
+   * @internal True when the variable changed its own value while applying new options from its query, as opposed to a change by the user or the URL.
+   */
+  public isValidationChange?: boolean;
 }
 
 export interface SceneVariableDependencyConfigLike {

@@ -107,8 +107,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
     height: '100%',
     padding: 0,
     cursor: 'pointer',
-    '&:hover': {
-      color: theme.colors.text.primary,
-    },
   }),
 });

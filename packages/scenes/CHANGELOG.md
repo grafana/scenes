@@ -1,3 +1,29 @@
+# v9.4.0 (Fri Dec 18 2026)
+
+#### 🚀 Enhancement
+
+- UrlSync: Keep updating the URL after the root scene reactivates [#1754](https://github.com/grafana/scenes/pull/1754) ([@nicwestvold](https://github.com/nicwestvold))
+
+#### Authors: 1
+
+- Nic Westvold ([@nicwestvold](https://github.com/nicwestvold))
+
+---
+
+# v9.3.5 (Tue Dec 15 2026)
+
+#### 🐛 Bug Fix
+
+- Variables: Stop self-referencing loops and detect circular dependencies [#1746](https://github.com/grafana/scenes/pull/1746) ([@harisrozajac](https://github.com/harisrozajac))
+- chore(deps): update dependency @types/lodash to v4.17.28 [#1749](https://github.com/grafana/scenes/pull/1749) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 2
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+
+---
+
 # v9.3.4 (Fri Dec 11 2026)
 
 #### 🐛 Bug Fix

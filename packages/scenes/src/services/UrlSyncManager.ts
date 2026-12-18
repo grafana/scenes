@@ -39,6 +39,8 @@ export class UrlSyncManager implements UrlSyncManagerLike {
   private _lastSyncedObjectKeys = new WeakMap<SceneObject, string[]>();
   private _sceneRoot?: SceneObject;
   private _subs: Subscription | undefined;
+  private _removeActivationHandler: (() => void) | undefined;
+  private _urlStateBeforeDeactivation: Map<SceneObject, string> | undefined;
   private _lastLocation: Location | undefined;
   private _locationService: LocationService;
   private _paramsCache: UrlParamsCache;
@@ -61,31 +63,36 @@ export class UrlSyncManager implements UrlSyncManagerLike {
   public initSync(root: SceneObject) {
     if (this._subs) {
       writeSceneLog('UrlSyncManager', 'Unregister previous scene state subscription', this._sceneRoot?.state.key);
-      this._subs.unsubscribe();
     }
 
     writeSceneLog('UrlSyncManager', 'init', root.state.key);
 
+    this._removeActivationHandler?.();
     this._sceneRoot = root;
-    this._subs = new Subscription();
+    this._subscribeToRoot(root);
 
-    this._subs.add(
-      root.subscribeToEvent(SceneObjectStateChangedEvent, (evt) => {
-        this.handleSceneObjectStateChanged(evt.payload.changedObject);
-      })
-    );
+    // Deactivating the root removes every listener on it, ours included. React StrictMode deactivates
+    // and activates scenes once in development, so subscribe again on each activation that follows a
+    // deactivation. The first activation of a root that was inactive here follows none, and keeps the
+    // subscriptions above so listeners on the root run in the same order as before.
+    // Children can activate again before the root and change state while we have no listeners, so
+    // save each object's URL state on deactivation and handle the objects that changed on reactivation.
+    let isFirstActivation = !root.isActive;
+    this._removeActivationHandler = root.addActivationHandler(() => {
+      if (isFirstActivation) {
+        isFirstActivation = false;
+      } else if (this._sceneRoot === root) {
+        writeSceneLog('UrlSyncManager', 'Root reactivated, subscribe again', root.state.key);
+        this._subscribeToRoot(root);
+        this._handleStateChangedWhileInactive(root);
+      }
 
-    this._subs.add(
-      root.subscribeToEvent(NewSceneObjectAddedEvent, (evt) => {
-        this.handleNewObject(evt.payload);
-      })
-    );
-
-    this._subs.add(
-      root.subscribeToEvent(SceneObjectRemovedEvent, (evt) => {
-        this.handleObjectRemoved(evt.payload);
-      })
-    );
+      return () => {
+        if (this._sceneRoot === root) {
+          this._urlStateBeforeDeactivation = getUrlStatePerObject(root);
+        }
+      };
+    });
 
     this._urlKeyMapper.clear();
     this._lastSyncedObjectKeys = new WeakMap<SceneObject, string[]>();
@@ -93,6 +100,10 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     // Sync current url with state
     this.handleNewObject(this._sceneRoot);
+
+    // The current activation of an active root has no deactivation handler of ours to save its state,
+    // so save it now and keep it current while we have listeners
+    this._urlStateBeforeDeactivation = root.isActive ? getUrlStatePerObject(root) : undefined;
 
     if (this._options.updateUrlOnInit) {
       // Get current url state and update url to match
@@ -112,6 +123,9 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     writeSceneLog('UrlSyncManager', 'Clean up');
 
+    this._removeActivationHandler?.();
+    this._removeActivationHandler = undefined;
+
     if (this._subs) {
       this._subs.unsubscribe();
       this._subs = undefined;
@@ -126,6 +140,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     this._sceneRoot = undefined;
     this._lastLocation = undefined;
+    this._urlStateBeforeDeactivation = undefined;
   }
 
   public handleNewLocation(location: Location) {
@@ -148,6 +163,49 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     syncStateFromUrl(sceneObj, this._paramsCache.getParams(), this._urlKeyMapper);
     this.cacheObjectUrlKeys(sceneObj);
+  }
+
+  private _subscribeToRoot(root: SceneObject) {
+    this._subs?.unsubscribe();
+    this._subs = new Subscription();
+
+    this._subs.add(
+      root.subscribeToEvent(SceneObjectStateChangedEvent, (evt) => {
+        this.handleSceneObjectStateChanged(evt.payload.changedObject);
+      })
+    );
+
+    this._subs.add(
+      root.subscribeToEvent(NewSceneObjectAddedEvent, (evt) => {
+        this.handleNewObject(evt.payload);
+      })
+    );
+
+    this._subs.add(
+      root.subscribeToEvent(SceneObjectRemovedEvent, (evt) => {
+        this.handleObjectRemoved(evt.payload);
+      })
+    );
+  }
+
+  private _handleStateChangedWhileInactive(root: SceneObject) {
+    const before = this._urlStateBeforeDeactivation;
+    this._urlStateBeforeDeactivation = undefined;
+
+    if (!before) {
+      return;
+    }
+
+    const visitNode = (obj: SceneObject) => {
+      const previous = before.get(obj);
+      if (obj.urlSync && previous !== undefined && previous !== JSON.stringify(obj.urlSync.getUrlState())) {
+        this.handleSceneObjectStateChanged(obj);
+      }
+
+      obj.forEachChild(visitNode);
+    };
+
+    visitNode(root);
   }
 
   /**
@@ -195,6 +253,7 @@ export class UrlSyncManager implements UrlSyncManagerLike {
     }
 
     const newUrlState = changedObject.urlSync.getUrlState();
+    this._urlStateBeforeDeactivation?.set(changedObject, JSON.stringify(newUrlState));
     const searchParams = this._locationService.getSearch();
     const mappedUpdated: SceneObjectUrlValues = {};
     const nextKeys: string[] = [];
@@ -272,6 +331,21 @@ class UrlParamsCache {
 
     return this.#cache;
   }
+}
+
+function getUrlStatePerObject(root: SceneObject): Map<SceneObject, string> {
+  const result = new Map<SceneObject, string>();
+
+  const visitNode = (obj: SceneObject) => {
+    if (obj.urlSync) {
+      result.set(obj, JSON.stringify(obj.urlSync.getUrlState()));
+    }
+
+    obj.forEachChild(visitNode);
+  };
+
+  visitNode(root);
+  return result;
 }
 
 function isUrlStateDifferent(sceneUrlState: SceneObjectUrlValues, currentParams: URLSearchParams) {

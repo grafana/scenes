@@ -102,7 +102,9 @@ export abstract class MultiValueVariable<TState extends MultiValueVariableState 
       stateUpdate.text !== currentText ||
       (this.hasAllValue() && !isEqual(options, oldOptions))
     ) {
-      this.publishEvent(new SceneVariableValueChangedEvent(this), true);
+      const event = new SceneVariableValueChangedEvent(this);
+      event.isValidationChange = true;
+      this.publishEvent(event, true);
     }
   }
 

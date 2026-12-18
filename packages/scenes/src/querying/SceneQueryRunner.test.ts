@@ -1989,6 +1989,38 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
       expect(runRequestMock.mock.calls.length).toBe(2);
     });
 
+    it('Should execute query once after a chained variable update settles', async () => {
+      const varA = new TestVariable({ name: 'A', value: '', query: 'A.*' });
+      const varB = new TestVariable({ name: 'B', value: '', query: 'A.$A.*' });
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'A', query: '$A $B' }],
+      });
+
+      const scene = new TestScene({
+        $variables: new SceneVariableSet({ variables: [varA, varB] }),
+        $timeRange: new SceneTimeRange(),
+        $data: queryRunner,
+      });
+
+      scene.activate();
+      varA.signalUpdateCompleted();
+      varB.signalUpdateCompleted();
+      await new Promise((r) => setTimeout(r, 1));
+      expect(runRequestMock.mock.calls.length).toBe(1);
+
+      varA.changeValueTo('AB');
+      await new Promise((r) => setTimeout(r, 1));
+
+      // Waits for B, which depends on A
+      expect(varB.state.loading).toBe(true);
+      expect(runRequestMock.mock.calls.length).toBe(1);
+
+      varB.signalUpdateCompleted();
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(runRequestMock.mock.calls.length).toBe(2);
+    });
+
     it('Should not execute query twice when time range changes and the query is using a time macro', async () => {
       const queryRunner = new SceneQueryRunner({
         queries: [{ refId: 'A', query: '$__from' }],
