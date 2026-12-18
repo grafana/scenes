@@ -16,6 +16,7 @@ import { SceneObjectBase } from '../core/SceneObjectBase';
 import { CustomTransformerDefinition, SceneDataProvider, SceneDataProviderResult, SceneDataState } from '../core/types';
 import { VariableDependencyConfig } from '../variables/VariableDependencyConfig';
 import { SceneDataLayerSet } from './SceneDataLayerSet';
+import { markSharedFieldValues } from './sharedFieldValues';
 import { findPanelProfiler } from '../utils/findPanelProfiler';
 import {
   ResolvedSystemTransformations,
@@ -330,7 +331,7 @@ export class SceneDataTransformer extends SceneObjectBase<SceneDataTransformerSt
   }
 
   public getResultsStream() {
-    return this._results;
+    return this._results.pipe(markSharedFieldValues);
   }
 
   public clone(withState?: Partial<SceneDataTransformerState>) {

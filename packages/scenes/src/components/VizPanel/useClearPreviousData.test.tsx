@@ -283,6 +283,32 @@ describe('retained field value cleanup', () => {
     expect(shared.fields[0].values).toEqual([]);
   });
 
+  it('keeps values shared through a results stream when switching between source providers', () => {
+    const sourceA = new SceneDataNode({ data: panelData([frame()]) });
+    const sourceB = new SceneDataNode({ data: panelData([frame([4, 5, 6])]) });
+    const unshared = frame([7, 8, 9]);
+    const borrow = (source: SceneDataNode, extra: DataFrame[] = []) => {
+      let series: DataFrame[] = [];
+      source
+        .getResultsStream()
+        .subscribe(({ data }) => {
+          series = data.series.map((s) => ({ ...s, fields: s.fields.map((field) => ({ ...field })) }));
+        })
+        .unsubscribe();
+      return panelData([...series, ...extra]);
+    };
+    const { rerender } = renderHook(({ data }) => useClearPreviousData(testOwner, data, []), {
+      initialProps: { data: borrow(sourceA, [unshared]) },
+    });
+
+    rerender({ data: borrow(sourceB) });
+    rerender({ data: borrow(sourceA) });
+
+    expect(sourceA.state.data.series[0].fields[0].values).toEqual([1, 2, 3]);
+    expect(sourceB.state.data.series[0].fields[0].values).toEqual([4, 5, 6]);
+    expect(unshared.fields[0].values).toEqual([]);
+  });
+
   it('does not take ownership of upstream arrays that were never rendered', () => {
     const upstream = frame();
     const { rerender } = renderHook(({ retained }) => useClearPreviousData(testOwner, panelData([]), [retained]), {

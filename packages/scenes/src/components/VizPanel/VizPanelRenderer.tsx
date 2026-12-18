@@ -29,6 +29,7 @@ import { css, cx } from '@emotion/css';
 import { debounce } from 'lodash';
 import { VizPanelSeriesLimit } from './VizPanelSeriesLimit';
 import { useLazyLoaderIsInView } from '../layout/LazyLoader';
+import { isSharedFieldValues } from '../../querying/sharedFieldValues';
 
 export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   const {
@@ -488,7 +489,7 @@ export function useClearPreviousData(
     if (retainedValues.has(values)) {
       // Keep deferred candidates so a later query refresh can release them.
       currentValues.add(values);
-    } else {
+    } else if (!isSharedFieldValues(values)) {
       values.length = 0;
     }
   }
