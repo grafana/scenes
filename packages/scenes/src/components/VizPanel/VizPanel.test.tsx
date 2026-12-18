@@ -1136,6 +1136,33 @@ describe('VizPanel', () => {
         expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
       });
 
+      it('ignores an import failure from a load that a later plugin change replaced', async () => {
+        let rejectImport: (err: Error) => void = () => {};
+        pluginToLoad = undefined;
+        mockPluginCache = { 'custom2-plugin-id': getTestPlugin2() };
+        mockImportPanelPlugin = jest.fn(
+          () =>
+            new Promise((_, reject) => {
+              rejectImport = reject;
+            })
+        );
+
+        panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+          pluginId: 'custom-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: getDataNodeWithTestData(),
+        });
+        render(<panel.Component model={panel} />);
+
+        await act(() => panel.changePluginType('custom2-plugin-id'));
+        expect(await screen.findByText('My custom2 panel')).toBeInTheDocument();
+
+        await act(async () => rejectImport(new Error('late import failure')));
+
+        expect(panel.state._pluginLoadError).toBeUndefined();
+        expect(panel.getPlugin()?.meta.id).toBe('custom2-plugin-id');
+      });
+
       it('ignores a success from a load that a later plugin change replaced', async () => {
         let resolveMigration: (options: {}) => void = () => {};
         const slowPlugin = getTestPlugin1();

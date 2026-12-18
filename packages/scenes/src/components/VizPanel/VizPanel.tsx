@@ -291,7 +291,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
           this._onPluginLoadedError(loadId, pluginId, loadedErr)
         );
 
-        if (err instanceof Error) {
+        if (err instanceof Error && loadId === this._pluginLoadId) {
           this.setState({ _pluginLoadError: err.message });
         }
       }
