@@ -163,6 +163,13 @@ export class UrlSyncManager implements UrlSyncManagerLike {
 
     syncStateFromUrl(sceneObj, this._paramsCache.getParams(), this._urlKeyMapper);
     this.cacheObjectUrlKeys(sceneObj);
+
+    // Objects missing from the saved state are skipped on reactivation, so save the new ones
+    if (this._urlStateBeforeDeactivation) {
+      for (const [obj, urlState] of getUrlStatePerObject(sceneObj)) {
+        this._urlStateBeforeDeactivation.set(obj, urlState);
+      }
+    }
   }
 
   private _subscribeToRoot(root: SceneObject) {
