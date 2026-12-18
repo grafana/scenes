@@ -1032,6 +1032,41 @@ describe('VizPanel', () => {
         expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
       });
 
+      it('keeps custom field config when the field config is fixed through onFieldConfigChange', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        const customOverride = {
+          matcher: { id: FieldMatcherID.byName, options: 'value' },
+          properties: [{ id: 'custom.customProp3', value: 'from override' }],
+        };
+        act(() =>
+          panel.onFieldConfigChange(
+            { defaults: { custom: { customProp3: 'from defaults' } }, overrides: [customOverride] },
+            true
+          )
+        );
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(panel.state.fieldConfig.defaults.custom).toEqual(
+          expect.objectContaining({ customProp3: 'from defaults' })
+        );
+        expect(panel.state.fieldConfig.overrides).toEqual([customOverride]);
+      });
+
+      it('accepts an options edit while the field config is still broken', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        expect(() => act(() => panel.onOptionsChange({ option2: 'edited' }))).not.toThrow();
+        expect(panel.state.options.option2).toBe('edited');
+        expect(screen.getByText('An unexpected error happened')).toBeInTheDocument();
+      });
+
       it('does not hand out the error placeholder as the panel plugin', async () => {
         const plugin = getTestPlugin1();
         pluginToLoad = plugin;

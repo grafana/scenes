@@ -644,6 +644,13 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
           return;
         });
 
+    // After a failed adoption _plugin is the error placeholder, and defaults from it can throw on the saved
+    // field config. The state change loads the real plugin again, and that load applies its defaults.
+    if (this._pluginAdoptionFailed) {
+      this.setState({ options: nextOptions, _renderCounter: (this.state._renderCounter ?? 0) + 1 });
+      return;
+    }
+
     const withDefaults = getPanelOptionsWithDefaults({
       plugin: this._plugin!,
       currentOptions: nextOptions,
@@ -662,6 +669,15 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
 
     // When replace is true, we want to replace the entire field config. Default will be applied.
     const nextFieldConfig = replace ? fieldConfigUpdate : merge(cloneDeep(fieldConfig), fieldConfigUpdate);
+
+    // After a failed adoption _plugin is the error placeholder. It registers none of the plugin's field config,
+    // so defaults from it would drop saved custom config. The state change loads the real plugin again, and
+    // that load applies its defaults.
+    if (this._pluginAdoptionFailed) {
+      this._dataWithFieldConfig = undefined;
+      this.setState({ fieldConfig: nextFieldConfig });
+      return;
+    }
 
     const withDefaults = getPanelOptionsWithDefaults({
       plugin: this._plugin!,
