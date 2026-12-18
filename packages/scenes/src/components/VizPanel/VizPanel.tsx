@@ -36,7 +36,7 @@ import { emptyPanelData } from '../../core/SceneDataNode';
 import { changeSeriesColorConfigFactory } from './colorSeriesConfigFactory';
 import { loadPanelPluginSync } from './registerRuntimePanelPlugin';
 import { getCursorSyncScope } from '../../behaviors/CursorSync';
-import { cloneDeep, isArray, isEmpty, merge, mergeWith } from 'lodash';
+import { cloneDeep, isArray, isEmpty, isEqual, merge, mergeWith } from 'lodash';
 import { UserActionEvent } from '../../core/events';
 import { evaluateTimeRange } from '../../utils/evaluateTimeRange';
 import { LiveNowTimer } from '../../behaviors/LiveNowTimer';
@@ -542,7 +542,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     const panel: PanelModel = {
       title: this.state.title,
       options: this.state.options,
-      fieldConfig: this.state.fieldConfig,
+      fieldConfig: cloneDeep(this.state.fieldConfig),
       id: 1,
       type: pluginId,
     };
@@ -550,6 +550,13 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     // onPanelTypeChanged is mainly used by plugins to migrate from Angular to React.
     // For example, this will migrate options from 'graph' to 'timeseries' if the previous and new plugin ID matches.
     const updatedOptions = this._plugin?.onPanelTypeChanged?.(panel, prevPluginId, prevOptions, prevFieldConfig);
+
+    // Clear the cache after onPanelTypeChanged in case a render repopulated it while
+    // _loadPlugin was awaited, and apply any fieldConfig updates written by the handler.
+    this._dataWithFieldConfig = undefined;
+    if (!isEqual(panel.fieldConfig, this.state.fieldConfig)) {
+      this.onFieldConfigChange(panel.fieldConfig, true);
+    }
 
     if (updatedOptions && !isEmpty(updatedOptions)) {
       this.onOptionsChange(updatedOptions, true, true);
