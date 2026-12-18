@@ -1,3 +1,15 @@
+# v9.4.0 (Fri Dec 18 2026)
+
+#### 🚀 Enhancement
+
+- UrlSync: Keep updating the URL after the root scene reactivates [#1754](https://github.com/grafana/scenes/pull/1754) ([@nicwestvold](https://github.com/nicwestvold))
+
+#### Authors: 1
+
+- Nic Westvold ([@nicwestvold](https://github.com/nicwestvold))
+
+---
+
 # v9.3.5 (Tue Dec 15 2026)
 
 #### 🐛 Bug Fix
