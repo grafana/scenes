@@ -1019,6 +1019,29 @@ describe('VizPanel', () => {
         expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
       });
 
+      it('loads the plugin again when the field config is fixed in place', async () => {
+        pluginToLoad = getTestPlugin1();
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        // Applying panel JSON on a v2 dashboard sets the fixed state on the same panel
+        act(() => panel.setState({ fieldConfig: { defaults: {}, overrides: [] } }));
+
+        expect(await screen.findByText('My custom panel')).toBeInTheDocument();
+        expect(screen.queryByText('An unexpected error happened')).not.toBeInTheDocument();
+      });
+
+      it('does not hand out the error placeholder as the panel plugin', async () => {
+        const plugin = getTestPlugin1();
+        pluginToLoad = plugin;
+
+        renderBrokenPanel();
+        expect(await screen.findByText('An unexpected error happened')).toBeInTheDocument();
+
+        expect(await panel.getPluginAsync()).toBe(plugin);
+      });
+
       it('ignores a failure from a load that a later plugin change replaced', async () => {
         let rejectMigration: (err: Error) => void = () => {};
         const slowPlugin = getTestPlugin1();

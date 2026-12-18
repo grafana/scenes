@@ -164,6 +164,8 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   private _pluginImport?: { pluginId: string; promise: Promise<PanelPlugin> };
   /** Counts _loadPlugin calls, so a failure from an older load cannot replace a newer one. */
   private _pluginLoadId = 0;
+  /** Adopting the plugin threw, so _plugin is a placeholder that shows the error. */
+  private _pluginAdoptionFailed = false;
   private _prevData?: PanelData;
   private _dataWithFieldConfig?: PanelData;
   private _structureRev = 0;
@@ -232,9 +234,21 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   }
 
   private _onActivate() {
-    if (!this._plugin) {
+    if (!this._plugin || this._pluginAdoptionFailed) {
       this._loadPlugin(this.state.pluginId);
     }
+
+    // Options and field config can be fixed in place, for example by applying panel JSON, so try again
+    this._subs.add(
+      this.subscribeToState((newState, prevState) => {
+        if (
+          this._pluginAdoptionFailed &&
+          (newState.fieldConfig !== prevState.fieldConfig || newState.options !== prevState.options)
+        ) {
+          this._loadPlugin(newState.pluginId);
+        }
+      })
+    );
   }
 
   public forceRender(): void {
@@ -294,6 +308,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     }
 
     this._plugin = getPanelPluginLoadError(pluginId, err);
+    this._pluginAdoptionFailed = true;
     this.forceRender();
   }
 
@@ -408,6 +423,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
     });
 
     this._plugin = plugin;
+    this._pluginAdoptionFailed = false;
 
     this.setState({
       $data,
@@ -468,7 +484,9 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
   private _resolvePluginSync(): PanelPlugin | undefined {
     const { pluginId } = this.state;
 
-    return this._plugin?.meta.id === pluginId ? this._plugin : loadPanelPluginSync(pluginId);
+    const adopted = this._pluginAdoptionFailed ? undefined : this._plugin;
+
+    return adopted?.meta.id === pluginId ? adopted : loadPanelPluginSync(pluginId);
   }
 
   /**
