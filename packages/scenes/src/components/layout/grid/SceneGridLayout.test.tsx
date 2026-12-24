@@ -996,6 +996,53 @@ describe('SceneGridLayout', () => {
       return { layout, handler };
     }
 
+    it.each([
+      { scenario: 'two moves into the same row', panel: 'c', order: ['A', 'B', 'b', 'a', 'c', 'C'] },
+      { scenario: 'moving a sibling out to the grid', panel: 'b', order: ['b', 'A', 'B', 'a', 'C', 'c'] },
+    ])('restores each layout after undo and redo of $scenario', ({ panel, order }) => {
+      const layout = new SceneGridLayout({
+        children: ['A', 'B', 'C'].map((key, index) => {
+          const y = index * 2;
+          const item = new SceneGridItem({ key: key.toLowerCase(), x: 0, y: y + 1, body: new TestObject({}) });
+          return new SceneGridRow({ key, y, children: [item] });
+        }),
+        isLazy: false,
+      });
+      const moves: StateCommittedPayload[] = [];
+      layout.subscribeToEvent(StateCommittedEvent, (event) => moves.push(event.payload));
+
+      function drag(key: string, keys: string[]) {
+        const cells = keys.map((i, y) => ({ i, x: 0, y, w: 24, h: 1 }));
+        const item = cells[keys.indexOf(key)];
+        // @ts-expect-error only the layout and updated item are used
+        layout.onDragStop(cells, item, item);
+      }
+
+      function snapshot() {
+        return layout.state.children.map((child) => ({
+          key: child.state.key,
+          y: child.state.y,
+          children: child instanceof SceneGridRow ? child.state.children.map(({ state }) => [state.key, state.y]) : [],
+        }));
+      }
+
+      const before = snapshot();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const afterFirst = snapshot();
+      drag(panel, order);
+      const afterSecond = snapshot();
+
+      expect(moves).toHaveLength(2);
+      moves[1].revert();
+      expect(snapshot()).toEqual(afterFirst);
+      moves[0].revert();
+      expect(snapshot()).toEqual(before);
+      moves[0].replay();
+      expect(snapshot()).toEqual(afterFirst);
+      moves[1].replay();
+      expect(snapshot()).toEqual(afterSecond);
+    });
+
     const dragStopArgs: Parameters<SceneGridLayout['onDragStop']> = [
       [
         { i: 'b', x: 0, y: 0, w: 1, h: 1 },
