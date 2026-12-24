@@ -52,7 +52,8 @@ class UrlStateFormatter implements CustomVariableValue {
       const allParams = new URLSearchParams(this._urlQueryParams);
       const includeOnly = params[1].split(',');
 
-      for (const param of allParams.keys()) {
+      // Iterate over a snapshot: deleting while iterating keys() skips the entry after each deletion.
+      for (const param of [...allParams.keys()]) {
         if (!includeOnly.includes(param)) {
           allParams.delete(param);
         }
