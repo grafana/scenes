@@ -410,12 +410,14 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
       return;
     }
 
+    // Later moves reference the cloned rows, so redo must reuse the instances created after positioning.
+    let nextChildren: SceneGridItemLike[] | undefined;
     this._commitState({
       source: this,
       description: t('grafana-scenes.components.layout.grid.scene-grid-layout.move-panel', 'Move panel'),
       replay: () => {
         positionChanges.forEach(({ child, to }) => child.setState(to));
-        const nextChildren = isReparenting ? this.moveChildTo(sceneChild, newParent) : prevChildren;
+        nextChildren ??= isReparenting ? this.moveChildTo(sceneChild, newParent) : prevChildren;
         this.setState({ children: sortChildrenByPosition(nextChildren) });
       },
       revert: () => {
