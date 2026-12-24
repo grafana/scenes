@@ -488,7 +488,8 @@ export function useClearPreviousData(
     if (retainedValues.has(values)) {
       // Keep deferred candidates so a later query refresh can release them.
       currentValues.add(values);
-    } else {
+    } else if (Object.isExtensible(values)) {
+      // Panel edit can freeze field value arrays. Mutating length throws.
       values.length = 0;
     }
   }
