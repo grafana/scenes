@@ -902,31 +902,6 @@ describe('captureNetwork', () => {
 });
 
 describe('S5.0: Panel Metrics Collection', () => {
-  it('should notify observer when profile completes', () => {
-    mockTracker.notifyDashboardInteractionComplete.mockClear();
-    const mockQueryController = {
-      state: {},
-      runningQueriesCount: () => 0,
-    };
-
-    const profiler = new SceneRenderProfiler();
-    profiler.setQueryController(mockQueryController as any);
-
-    // Start and complete a profile
-    profiler.startProfile('test-interaction');
-    profiler.tryCompletingProfile();
-
-    // Wait for the profile to complete
-    setTimeout(() => {
-      // Verify that observer was notified when profile completes
-      expect(mockTracker.notifyDashboardInteractionComplete).toHaveBeenCalledWith(
-        expect.objectContaining({
-          interactionType: 'test-interaction',
-        })
-      );
-    }, 0);
-  });
-
   it('should handle no query controller gracefully', () => {
     const profiler = new SceneRenderProfiler(); // No query controller
 
@@ -935,6 +910,7 @@ describe('S5.0: Panel Metrics Collection', () => {
   });
 
   it('should handle observer pattern gracefully', () => {
+    mockTracker.notifyDashboardInteractionStart.mockClear();
     const mockQueryController = {
       state: {},
     };
@@ -948,6 +924,8 @@ describe('S5.0: Panel Metrics Collection', () => {
     // Verify observer notifications work (mocked tracker should be called)
     profiler.startProfile('test-interaction');
     expect(mockTracker.notifyDashboardInteractionStart).toHaveBeenCalled();
+
+    profiler.cleanup();
   });
 });
 
@@ -967,9 +945,10 @@ describe('SceneRenderProfiler - Interaction Profiling', () => {
       .mockReturnValueOnce(1000) // startInteraction
       .mockReturnValueOnce(1200); // stopInteraction
 
-    // Mock performance.mark and performance.measure
+    // Mock performance.mark, performance.measure and performance.clearMeasures (not implemented by jsdom)
     jest.spyOn(performance, 'mark').mockImplementation();
     jest.spyOn(performance, 'measure').mockImplementation();
+    Object.defineProperty(performance, 'clearMeasures', { value: jest.fn(), configurable: true, writable: true });
   });
 
   afterEach(() => {
@@ -1026,25 +1005,17 @@ describe('SceneRenderProfiler - Interaction Profiling', () => {
       );
     });
 
-    it('should create performance marks and measures', () => {
+    it('should create a performance measure and clear it from the timeline', () => {
       // Start a profile first, then interaction
       profiler.startProfile('test-profile');
       profiler.startInteraction(GROUPBY_DIMENSIONS_INTERACTION);
       profiler.stopInteraction();
 
-      expect(performance.mark).toHaveBeenCalledWith(
-        'groupby_dimensions_start',
-        expect.objectContaining({ startTime: expect.any(Number) })
-      );
-      expect(performance.mark).toHaveBeenCalledWith(
-        'groupby_dimensions_end',
-        expect.objectContaining({ startTime: expect.any(Number) })
-      );
-      expect(performance.measure).toHaveBeenCalledWith(
-        'Interaction_groupby_dimensions',
-        'groupby_dimensions_start',
-        'groupby_dimensions_end'
-      );
+      expect(performance.measure).toHaveBeenCalledWith('Interaction_groupby_dimensions', {
+        start: expect.any(Number),
+        end: expect.any(Number),
+      });
+      expect(performance.clearMeasures).toHaveBeenCalledWith('Interaction_groupby_dimensions');
     });
   });
 

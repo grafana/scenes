@@ -23,6 +23,7 @@ export class ConstantVariable
   });
 
   private _prevValue: VariableValue = '';
+  private _isInterpolating = false;
 
   public constructor(initialState: Partial<ConstantVariableState>) {
     super({
@@ -38,6 +39,13 @@ export class ConstantVariable
    * This function is called on when SceneVariableSet is activated or when a dependency changes.
    */
   public validateAndUpdate(): Observable<ValidateAndUpdateResult> {
+    // Reported in state instead of thrown, so callers outside SceneVariableSet (e.g. an edit form) still notify dependents
+    const error = this._isReferencingItself() ? `Variable ${this.state.name} is referencing itself` : undefined;
+
+    if (this.state.error !== error) {
+      this.setState({ error });
+    }
+
     const newValue = this.getValue();
 
     if (this._prevValue !== newValue) {
@@ -49,10 +57,20 @@ export class ConstantVariable
   }
 
   public getValue(): VariableValue {
-    if (typeof this.state.value === 'string') {
-      return sceneGraph.interpolate(this, this.state.value);
+    // Interpolating a value that references this variable, directly or through other variables, would never end, so it is returned as written
+    if (typeof this.state.value === 'string' && !this._isReferencingItself() && !this._isInterpolating) {
+      this._isInterpolating = true;
+      try {
+        return sceneGraph.interpolate(this, this.state.value);
+      } finally {
+        this._isInterpolating = false;
+      }
     }
 
     return this.state.value;
+  }
+
+  private _isReferencingItself(): boolean {
+    return typeof this.state.value === 'string' && this._variableDependency.hasDependencyOn(this.state.name);
   }
 }

@@ -1,4 +1,5 @@
 import { writePerformanceLog } from '../utils/writePerformanceLog';
+import { recordPerformanceMeasure } from './userTiming';
 
 const LONG_FRAME_THRESHOLD = 50; // Threshold for both LoAF and manual tracking (ms)
 
@@ -118,25 +119,11 @@ export class LongFrameDetector {
             this.#callback(event);
           }
 
-          // Add performance marks and measurements for debugging in dev tools
-          if (typeof performance !== 'undefined' && performance.mark && performance.measure) {
-            const frameId = `long-frame-${entry.startTime.toFixed(0)}`;
-            const startMarkName = `${frameId}-start`;
-            const endMarkName = `${frameId}-end`;
-            const measureName = `Long Frame (LoAF): ${entry.duration.toFixed(1)}ms`;
-
-            try {
-              // Create start and end marks
-              performance.mark(startMarkName, { startTime: entry.startTime });
-              performance.mark(endMarkName, { startTime: entry.startTime + entry.duration });
-
-              // Create measurement span
-              performance.measure(measureName, startMarkName, endMarkName);
-            } catch {
-              // Fallback for browsers that don't support startTime option
-              performance.mark(measureName);
-            }
-          }
+          recordPerformanceMeasure(
+            `Long Frame (LoAF): ${entry.duration.toFixed(1)}ms`,
+            entry.startTime,
+            entry.startTime + entry.duration
+          );
 
           writePerformanceLog('LFD', `Long frame detected (LoAF): ${entry.duration}ms at ${entry.startTime}ms`);
         }
@@ -202,25 +189,11 @@ export class LongFrameDetector {
         this.#callback(event);
       }
 
-      // Add performance marks and measurements for debugging in dev tools
-      if (typeof performance !== 'undefined' && performance.mark && performance.measure) {
-        const frameId = `long-frame-manual-${currentFrameTime.toFixed(0)}`;
-        const startMarkName = `${frameId}-start`;
-        const endMarkName = `${frameId}-end`;
-        const measureName = `Long Frame (Manual): ${frameLength.toFixed(1)}ms`;
-
-        try {
-          // Create start and end marks
-          performance.mark(startMarkName, { startTime: currentFrameTime - frameLength });
-          performance.mark(endMarkName, { startTime: currentFrameTime });
-
-          // Create measurement span
-          performance.measure(measureName, startMarkName, endMarkName);
-        } catch {
-          // Fallback for browsers that don't support startTime option
-          performance.mark(measureName);
-        }
-      }
+      recordPerformanceMeasure(
+        `Long Frame (Manual): ${frameLength.toFixed(1)}ms`,
+        currentFrameTime - frameLength,
+        currentFrameTime
+      );
 
       writePerformanceLog(
         'LFD',

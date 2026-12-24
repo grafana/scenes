@@ -9,6 +9,7 @@ import { PanelProfilingManager, PanelProfilingConfig } from './PanelProfilingMan
 import { SceneObject } from '../core/types';
 import { VizPanel } from '../components/VizPanel/VizPanel';
 import { LongFrameDetector } from './LongFrameDetector';
+import { recordPerformanceMeasure } from './userTiming';
 
 export const POST_STORM_WINDOW = 2000; // Time after last query to observe slow frames
 const DEFAULT_LONG_FRAME_THRESHOLD = 30; // Threshold for tail recording slow frames
@@ -197,17 +198,10 @@ export class SceneRenderProfiler {
       });
     }
 
-    // Create performance marks for browser dev tools
-    performance.mark(`${this.#interactionInProgress.interaction}_start`, {
-      startTime: this.#interactionInProgress.startTs,
-    });
-    performance.mark(`${this.#interactionInProgress.interaction}_end`, {
-      startTime: endTs,
-    });
-    performance.measure(
+    recordPerformanceMeasure(
       `Interaction_${this.#interactionInProgress.interaction}`,
-      `${this.#interactionInProgress.interaction}_start`,
-      `${this.#interactionInProgress.interaction}_end`
+      this.#interactionInProgress.startTs,
+      endTs
     );
 
     this.#interactionInProgress = null;
@@ -417,10 +411,7 @@ export function captureNetwork(startTs: number, endTs: number) {
       entry.responseEnd <= endTs
   );
   for (const entry of networkEntries) {
-    performance.measure('Network entry ' + entry.name, {
-      start: entry.startTime,
-      end: entry.responseEnd,
-    });
+    recordPerformanceMeasure('Network entry ' + entry.name, entry.startTime, entry.responseEnd);
   }
 
   return calculateNetworkTime(networkEntries);

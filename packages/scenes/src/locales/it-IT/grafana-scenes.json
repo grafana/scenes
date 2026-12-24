@@ -2,12 +2,14 @@
   "grafana-scenes": {
     "components": {
       "adhoc-filter-pill": {
+        "all-values": "Tutte",
         "edit-filter-with-key": "Modifica filtro con chiave {{keyLabel}}",
         "managed-filter": "filtro gestito da {{origin}}",
         "non-applicable": "Il filtro non è applicabile",
         "remove-filter-with-key": "Rimuovi filtro con chiave {{keyLabel}}"
       },
       "adhoc-filters-combobox": {
+        "all-values": "Tutte",
         "remove-filter-value": "Rimuovi valore filtro - {{itemLabel}}",
         "use-custom-value": "Usa il valore personalizzato: {{itemLabel}}"
       },
@@ -30,6 +32,14 @@
         "applied-by-default": "Applicato per impostazione predefinita in questa dashboard. Se modificato, viene trasferito ad altre dashboard.",
         "group-by-key": "Raggruppa per {{keyLabel}}",
         "remove-group-by-key": "Rimuovi raggruppamento per {{keyLabel}}"
+      },
+      "layout": {
+        "grid": {
+          "scene-grid-layout": {
+            "move-panel": "Sposta pannello",
+            "resize-panel": "Ridimensiona pannello"
+          }
+        }
       },
       "nested-scene-renderer": {
         "collapse-button-label": "Riduci scena",
@@ -71,6 +81,7 @@
       },
       "viz-panel-renderer": {
         "loading-plugin-panel": "Caricamento del pannello dei componenti aggiuntivi in corso...",
+        "outdated-plugin-error": "Si è verificato un errore inatteso. L'aggiornamento del plug-in \"{{pluginName}}\" alla versione più recente potrebbe risolvere il problema.",
         "panel-plugin-has-no-panel-component": "Il plug-in del pannello non ha alcun componente del pannello"
       },
       "viz-panel-series-limit": {
@@ -84,6 +95,9 @@
       },
       "loading-indicator": {
         "content-cancel-query": "Annulla query"
+      },
+      "time-shift-alignment-processor": {
+        "no-data-notice": "Nessun dato restituito per la comparazione del tempo"
       }
     },
     "variables": {
@@ -128,7 +142,7 @@
         "tooltip-restore-groupby-set-by-this-dashboard": "Ripristina il raggruppamento impostato da questa dashboard."
       },
       "expression-hint-placeholder": {
-        "press-enter-to-apply": ""
+        "press-enter-to-apply": "Premi Invio per applicare"
       },
       "format-registry": {
         "formats": {
@@ -182,6 +196,7 @@
         "placeholder-enter-value": "Inserisci valore"
       },
       "variable-value-select": {
+        "all-label": "Tutte",
         "placeholder-select-value": "Seleziona valore"
       }
     }

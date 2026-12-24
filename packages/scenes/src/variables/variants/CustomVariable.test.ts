@@ -257,6 +257,39 @@ label-3 : value-3,`,
   });
 
   describe('When query contains other variables', () => {
+    it('Should keep skipping validation when a static query resolves to no options', async () => {
+      // The counterpart to the test below: with no variable to follow, a value that arrived
+      // from the URL is still worth preserving when the query produces nothing.
+      const variable = new CustomVariable({
+        name: 'static',
+        options: [],
+        query: '',
+        value: 'urlValue',
+        text: 'urlValue',
+      });
+
+      await lastValueFrom(variable.validateAndUpdate());
+
+      expect(variable.state.value).toBe('urlValue');
+    });
+
+    it('Should not skip validation when the interpolated query resolves to no options', async () => {
+      const A = new CustomVariable({ name: 'A', options: [], query: 'value1', value: '', text: '' });
+      const B = new CustomVariable({ name: 'B', options: [], query: '$A', value: '', text: '' });
+
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [A, B] }) });
+      scene.activate();
+
+      expect(B.state.value).toBe('value1');
+
+      // A clearing leaves B with no options. B derives its value from A, so it should follow
+      // rather than keep a value that is no longer produced by its query. The set propagates
+      // this synchronously, so no explicit revalidation is needed.
+      A.changeValueTo('');
+
+      expect(B.state.value).toBe('');
+    });
+
     it('Should interpolate query', async () => {
       const A = new CustomVariable({
         name: 'A',
@@ -378,34 +411,76 @@ label-3 : value-3,`,
       expect(variable.getValue('location')).toEqual('EU');
     });
 
-    it('Should throw when query is not valid JSON', async () => {
+    it('Should error when query is not valid JSON', async () => {
       const variable = new CustomVariable({
         name: 'test',
         valuesFormat: 'json',
         query: `]]]]{ "value": "test", "location": "US" }]`,
       });
 
-      expect(() => variable.validateAndUpdate()).toThrow("Unexpected token ']'");
+      await expect(lastValueFrom(variable.validateAndUpdate())).rejects.toThrow("Unexpected token ']'");
     });
 
-    it('Should throw when query is not an array', async () => {
+    it('Should put the variable in an error state instead of throwing when activated with a CSV query', () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const variable = new CustomVariable({
+        name: 'env',
+        valuesFormat: 'json',
+        query: 'prod : Production, dev : Development',
+      });
+      const other = new CustomVariable({ name: 'other', query: 'a,b' });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [variable, other] }) });
+
+      expect(() => scene.activate()).not.toThrow();
+
+      expect(variable.state.error).toContain('is not valid JSON');
+      expect(variable.state.loading).toBe(false);
+      expect(other.state.value).toBe('a');
+      consoleError.mockRestore();
+    });
+
+    it('Should clear the error once the query parses again', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const variable = new CustomVariable({
+        name: 'env',
+        valuesFormat: 'json',
+        query: 'prod : Production, dev : Development',
+      });
+      const scene = new TestScene({ $variables: new SceneVariableSet({ variables: [variable] }) });
+      scene.activate();
+      expect(variable.state.error).toContain('is not valid JSON');
+
+      variable.setState({ query: '[{ "value": "prod", "text": "Production" }]' });
+      await lastValueFrom(variable.validateAndUpdate());
+
+      expect(variable.state.error).toBeNull();
+      expect(variable.state.value).toBe('prod');
+      expect(variable.state.text).toBe('Production');
+      consoleError.mockRestore();
+    });
+
+    it('Should error when query is not an array', async () => {
       const variable = new CustomVariable({
         name: 'test',
         valuesFormat: 'json',
         query: `{ "value": "test", "location": "US" }`,
       });
 
-      expect(() => variable.validateAndUpdate()).toThrow('Query must be a JSON array of objects');
+      await expect(lastValueFrom(variable.validateAndUpdate())).rejects.toThrow(
+        'Query must be a JSON array of objects'
+      );
     });
 
-    it('Should throw if query is not an array of objects', async () => {
+    it('Should error if query is not an array of objects', async () => {
       const variable = new CustomVariable({
         name: 'test',
         valuesFormat: 'json',
         query: `[{ "value": "test", "location": "US" }, 2, { "value": "prod", "location": "EU" }]`,
       });
 
-      expect(() => variable.validateAndUpdate()).toThrow('Query must be a JSON array of objects');
+      await expect(lastValueFrom(variable.validateAndUpdate())).rejects.toThrow(
+        'Query must be a JSON array of objects'
+      );
     });
   });
 });

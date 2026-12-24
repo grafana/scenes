@@ -1,6 +1,6 @@
 import { Trans, t } from '@grafana/i18n';
 import React, { memo, RefCallback, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useMeasure, usePrevious } from 'react-use';
+import { useMeasure } from 'react-use';
 
 // @ts-ignore
 import {
@@ -54,7 +54,7 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
     _UNSAFE_clearPreviousFieldValues = false,
   } = model.useState();
   let [ref, { width, height }] = useMeasure();
-  const { enabled: fitContent, minHeight: fitMinHeight } = useContext(VizPanelFitContext);
+  const { enabled: fitContent, minHeight: fitMinHeight, maxHeight: fitMaxHeight } = useContext(VizPanelFitContext);
   const appEvents = useMemo(() => getAppEvents(), []);
 
   const setPanelAttention = useCallback(() => {
@@ -109,9 +109,12 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
 
   const rawData = dataObject.useState();
 
-  const { series, annotations } = _UNSAFE_clearPreviousFieldValues ? rawData.data ?? {} : {};
-  useClearPreviousData(series);
-  useClearPreviousData(annotations);
+  useClearPreviousData(
+    model,
+    rawData.data,
+    _UNSAFE_clearPreviousFieldValues ? model.getRetainedDataFrameSources() : [],
+    _UNSAFE_clearPreviousFieldValues
+  );
 
   const dataWithSeriesLimit = useDataWithSeriesLimit(rawData.data, seriesLimit, seriesLimitShowAll);
   const dataWithFieldConfig = model.applyFieldConfig(dataWithSeriesLimit);
@@ -214,7 +217,8 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
           })}
         >
           <Icon
-            name={alertState.state === 'alerting' ? 'heart-break' : 'heart'}
+            name="bell"
+            type={alertState.state === AlertState.Alerting ? 'mono' : 'default'}
             className="panel-alert-icon"
             size="md"
           />
@@ -257,10 +261,6 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   // legacy single status message.
   // @ts-expect-error onOpenInspector is added in a newer @grafana/ui version
   const showNewPanelErrorsUI = Boolean(context.onOpenInspector);
-  // The host only provides this when it wants an "Investigate errors" action offered in the
-  // status popover (e.g. gated on assistant availability); PanelChrome renders it generically.
-  // @ts-expect-error onInvestigateErrors is added in a newer @grafana/ui version
-  const onInvestigateErrors: (() => void) | undefined = context.onInvestigateErrors;
   const panelId = model.getLegacyPanelId();
   const outdatedPluginError = t(
     'grafana-scenes.components.viz-panel-renderer.outdated-plugin-error',
@@ -268,67 +268,68 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
     { pluginName: plugin.meta.name }
   );
 
+  // Wraps the whole chrome, not just the panel body, so header-slot content
+  // can also reach PanelContext via usePanelContext() instead of being passed
+  // props explicitly. PanelChrome itself reads onOpenInspector/onInvestigateErrors from this
+  // context rather than through props.
   const panelChrome = (
-    <PanelChrome
-      title={titleInterpolated}
-      description={description?.trim() ? model.getDescription : undefined}
-      // @ts-expect-error remove this on next grafana/ui update
-      subtitle={subtitleContent}
-      loadingState={data.state}
-      statusMessage={getChromeStatusMessage(data, _pluginLoadError)}
-      statusItems={showNewPanelErrorsUI ? getChromeStatusItems(data, _pluginLoadError) : undefined}
-      statusMessageOnClick={() => {
-        // Report the interaction for analytics, then let the container (e.g. dashboard) open the inspector.
-        model.onStatusMessageClick();
-        // @ts-expect-error onOpenInspector is added in a newer @grafana/ui version
-        context.onOpenInspector?.();
-      }}
-      onInvestigateErrors={showNewPanelErrorsUI ? onInvestigateErrors : undefined}
-      width={width === 0 ? undefined : width}
-      // In fit-content mode the height is content-driven: leave it undefined so
-      // PanelChrome flows. A min-height floor keeps the chrome filled when
-      // content is short; the layout's CSS caps the max.
-      height={fitContent ? undefined : height === 0 ? undefined : height}
-      minHeight={fitContent ? fitMinHeight : undefined}
-      selectionId={model.state.key}
-      displayMode={displayMode}
-      titleItems={titleItemsElement.length > 0 ? titleItemsElement : undefined}
-      dragClass={dragClass}
-      actions={actionsElement}
-      dragClassCancel={dragClassCancel}
-      padding={plugin.noPadding ? 'none' : 'md'}
-      menu={panelMenu}
-      onCancelQuery={model.onCancelQuery}
-      onFocus={setPanelAttention}
-      onMouseEnter={setPanelAttention}
-      onMouseMove={debouncedMouseMove}
-      subHeaderContent={subHeaderElement.length ? subHeaderElement : undefined}
-      onDragStart={(e: React.PointerEvent) => {
-        dragHooks.onDragStart?.(e, model);
-      }}
-      showMenuAlways={showMenuAlways}
-      {...(collapsible
-        ? {
-            collapsible: Boolean(collapsible),
-            collapsed,
-            onToggleCollapse: model.onToggleCollapse,
+    <PanelContextProvider value={context}>
+      <PanelChrome
+        title={titleInterpolated}
+        description={description?.trim() ? model.getDescription : undefined}
+        // @ts-expect-error remove this on next grafana/ui update
+        subtitle={subtitleContent}
+        loadingState={data.state}
+        statusMessage={getChromeStatusMessage(data, _pluginLoadError)}
+        statusItems={showNewPanelErrorsUI ? getChromeStatusItems(data, _pluginLoadError) : undefined}
+        // Report the interaction for analytics; PanelChrome opens the inspector itself via
+        // PanelContext's onOpenInspector.
+        statusMessageOnClick={() => model.onStatusMessageClick()}
+        width={width === 0 ? undefined : width}
+        // In fit-content mode the height is content-driven: leave it undefined so
+        // PanelChrome flows. A min-height floor keeps the chrome filled when
+        // content is short; the layout's CSS caps the max.
+        height={fitContent ? undefined : height === 0 ? undefined : height}
+        minHeight={fitContent ? fitMinHeight : undefined}
+        maxHeight={fitContent ? fitMaxHeight : undefined}
+        selectionId={model.state.key}
+        displayMode={displayMode}
+        titleItems={titleItemsElement.length > 0 ? titleItemsElement : undefined}
+        dragClass={dragClass}
+        actions={actionsElement}
+        dragClassCancel={dragClassCancel}
+        padding={plugin.noPadding ? 'none' : 'md'}
+        menu={panelMenu}
+        onCancelQuery={model.onCancelQuery}
+        onFocus={setPanelAttention}
+        onMouseEnter={setPanelAttention}
+        onMouseMove={debouncedMouseMove}
+        subHeaderContent={subHeaderElement.length ? subHeaderElement : undefined}
+        onDragStart={(e: React.PointerEvent) => {
+          dragHooks.onDragStart?.(e, model);
+        }}
+        showMenuAlways={showMenuAlways}
+        {...(collapsible
+          ? {
+              collapsible: Boolean(collapsible),
+              collapsed,
+              onToggleCollapse: model.onToggleCollapse,
+            }
+          : { hoverHeader, hoverHeaderOffset })}
+      >
+        {(innerWidth, innerHeight) => {
+          // In fit-content mode height is auto (innerHeight is 0/undefined by
+          // design), so only width gates rendering.
+          if (innerWidth === 0 || (!fitContent && innerHeight === 0)) {
+            return null;
           }
-        : { hoverHeader, hoverHeaderOffset })}
-    >
-      {(innerWidth, innerHeight) => {
-        // In fit-content mode height is auto (innerHeight is 0/undefined by
-        // design), so only width gates rendering.
-        if (innerWidth === 0 || (!fitContent && innerHeight === 0)) {
-          return null;
-        }
 
-        return (
-          <ErrorBoundaryAlert
-            title={plugin.meta.hasUpdate ? outdatedPluginError : undefined}
-            dependencies={[plugin, data]}
-          >
-            <PluginContextProvider meta={plugin.meta}>
-              <PanelContextProvider value={context}>
+          return (
+            <ErrorBoundaryAlert
+              title={plugin.meta.hasUpdate ? outdatedPluginError : undefined}
+              dependencies={[plugin, data]}
+            >
+              <PluginContextProvider meta={plugin.meta}>
                 {isReadyToRender && (
                   <PanelComponent
                     id={panelId}
@@ -340,9 +341,11 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
                     fieldConfig={fieldConfig}
                     transparent={displayMode === 'transparent'}
                     width={innerWidth}
-                    height={innerHeight || 0}
+                    // In fit-content mode innerHeight is the cap from maxHeight, not a size to fill.
+                    height={fitContent ? 0 : innerHeight || 0}
                     // @ts-expect-error remove on next @grafana/data update (adds PanelProps.fitContent)
                     fitContent={fitContent || undefined}
+                    fitMaxHeight={fitContent && innerHeight > 0 ? innerHeight : undefined}
                     renderCounter={_renderCounter}
                     replaceVariables={model.interpolate}
                     onOptionsChange={model.onOptionsChange}
@@ -351,12 +354,12 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
                     eventBus={context.eventBus}
                   />
                 )}
-              </PanelContextProvider>
-            </PluginContextProvider>
-          </ErrorBoundaryAlert>
-        );
-      }}
-    </PanelChrome>
+              </PluginContextProvider>
+            </ErrorBoundaryAlert>
+          );
+        }}
+      </PanelChrome>
+    </PanelContextProvider>
   );
 
   // Fit-content: render the panel in normal flow (no absolute positioning) so
@@ -393,47 +396,110 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
   );
 }
 
-function useClearPreviousData(data?: DataFrame[]) {
-  // this holds all value arrays from all series or anno frames
-  // so we can empty any previous ones that no longer appear in current data
-  // why? because React fiber: https://github.com/facebook/react/issues/36176
-  const prevVals = useRef<Set<any[]> | undefined>(undefined);
-  const currVals = useRef<Set<any[]> | undefined>(undefined);
-  prevVals.current ??= new Set();
-  currVals.current ??= new Set();
-
-  const currFrames = data;
-  const prevFrames = usePrevious(currFrames);
-
-  if (currFrames != null && currFrames !== prevFrames) {
-    // populate new
-    currVals.current.clear();
-
-    for (let i = 0; i < currFrames.length; i++) {
-      // skip legacy CircularDataFrame streaming frames
-      if ('appendRow' in currFrames[i]) {
-        continue;
-      }
-
-      let fields = currFrames[i].fields;
-
-      for (let j = 0; j < fields.length; j++) {
-        currVals.current.add(fields[j].values);
-      }
+function collectValues(frames: readonly DataFrame[] | undefined, values: Set<unknown[]>): void {
+  for (const frame of frames ?? []) {
+    // Legacy streaming frames own mutable buffers that must not be truncated.
+    if ('appendRow' in frame) {
+      continue;
     }
-
-    // empty out all prev not seen in new
-    prevVals.current.forEach((vals) => {
-      if (!currVals.current!.has(vals)) {
-        // Panel edit can freeze field value arrays. Mutating length throws.
-        if (Object.isExtensible(vals)) {
-          vals.length = 0;
-        }
-      }
-    });
-    prevVals.current.clear();
-    prevVals.current = new Set(currVals.current);
+    for (const field of frame.fields) {
+      values.add(field.values);
+    }
   }
+}
+
+interface CleanupTracking {
+  owner: object;
+  previousValues: Set<unknown[]>;
+  currentValues: Set<unknown[]>;
+  retainedValues: Set<unknown[]>;
+  series?: DataFrame[];
+  annotations?: DataFrame[];
+  sources?: ReadonlyArray<readonly DataFrame[]>;
+}
+
+function resetCleanupTracking(cache: CleanupTracking, owner: object) {
+  cache.owner = owner;
+  cache.previousValues.clear();
+  cache.currentValues.clear();
+  cache.retainedValues.clear();
+  cache.series = undefined;
+  cache.annotations = undefined;
+  cache.sources = undefined;
+}
+
+/**
+ * @param owner Identity of the model whose data is tracked (the VizPanel). The renderer can be reused for a
+ *   different model instance, so tracking is reset when the owner changes.
+ */
+export function useClearPreviousData(
+  owner: object,
+  data: PanelData | undefined,
+  retainedSources: ReadonlyArray<readonly DataFrame[]>,
+  enabled = true
+) {
+  const tracking = useRef<CleanupTracking | null>(null);
+  const cache = (tracking.current ??= {
+    owner,
+    previousValues: new Set(),
+    currentValues: new Set(),
+    retainedValues: new Set(),
+  });
+
+  // A renderer reused for another model must not empty the previous model's arrays: that model may
+  // be restored (e.g. by undo) and still owns them. Start tracking from scratch instead.
+  if (cache.owner !== owner) {
+    resetCleanupTracking(cache, owner);
+  }
+
+  if (!enabled) {
+    resetCleanupTracking(cache, owner);
+    return;
+  }
+
+  // Missing data can be temporary; keep candidates until the next result can establish ownership.
+  if (!data) {
+    return;
+  }
+
+  // Upstream data and runtime captures can change before an asynchronous pass publishes new output.
+  if (
+    cache.series === data.series &&
+    cache.annotations === data.annotations &&
+    cache.sources?.length === retainedSources.length &&
+    cache.sources.every((source, index) => source === retainedSources[index])
+  ) {
+    return;
+  }
+
+  const { previousValues, currentValues, retainedValues } = cache;
+  collectValues(data.series, currentValues);
+  collectValues(data.annotations, currentValues);
+  for (const source of retainedSources) {
+    collectValues(source, retainedValues);
+  }
+
+  // React can retain old panel props. Empty obsolete rendered arrays, but preserve shared arrays
+  // still needed by upstream data or a runtime stage, even when hidden from the current output.
+  for (const values of previousValues) {
+    if (currentValues.has(values)) {
+      continue;
+    }
+    if (retainedValues.has(values)) {
+      // Keep deferred candidates so a later query refresh can release them.
+      currentValues.add(values);
+    } else if (Object.isExtensible(values)) {
+      // Panel edit can freeze field value arrays. Mutating length throws.
+      values.length = 0;
+    }
+  }
+  previousValues.clear();
+  retainedValues.clear();
+  cache.previousValues = currentValues;
+  cache.currentValues = previousValues;
+  cache.series = data.series;
+  cache.annotations = data.annotations;
+  cache.sources = retainedSources.slice();
 }
 
 function useDataWithSeriesLimit(data: PanelData | undefined, seriesLimit?: number, showAllSeries?: boolean) {
@@ -583,13 +649,17 @@ const fitContentWrapper = css({
 const getAlertStateStyles = (theme: GrafanaTheme2) => {
   return {
     ok: css({
-      color: theme.colors.success.text,
+      color: theme.colors.text.primary,
     }),
     pending: css({
       color: theme.colors.warning.text,
     }),
     alerting: css({
       color: theme.colors.error.text,
+      // The mono bell draws its body at reduced opacity; render the whole bell in one solid color
+      '.panel-alert-icon path': {
+        opacity: 1,
+      },
     }),
   };
 };

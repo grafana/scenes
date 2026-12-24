@@ -1,3 +1,55 @@
+# v9.3.5 (Tue Dec 15 2026)
+
+#### 🐛 Bug Fix
+
+- chore(deps): update dependency @types/lodash to v4.17.28 [#1749](https://github.com/grafana/scenes/pull/1749) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 1
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+
+---
+
+# v9.3.3 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- fix(deps): update react monorepo [#1571](https://github.com/grafana/scenes/pull/1571) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 1
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+
+---
+
+# v9.0.0 (Fri Oct 23 2026)
+
+#### 💥 Breaking Change
+
+- Deps: Require Grafana >=12.4 and update to latest 12.x [#1569](https://github.com/grafana/scenes/pull/1569) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### 🏠 Internal
+
+- Scenes app: Fix the demo app with docker and local Grafana [#1691](https://github.com/grafana/scenes/pull/1691) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### Authors: 1
+
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+
+---
+
+# v8.17.0 (Thu Sep 10 2026)
+
+#### 🚀 Enhancement
+
+- Deps: Migrate to React 19.2.8 [#1620](https://github.com/grafana/scenes/pull/1620) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### Authors: 1
+
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+
+---
+
 # v8.16.0 (Wed Aug 19 2026)
 
 #### 🐛 Bug Fix

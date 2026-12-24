@@ -1,3 +1,422 @@
+# v9.4.0 (Fri Dec 18 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - UrlSync: Keep updating the URL after the root scene reactivates [#1754](https://github.com/grafana/scenes/pull/1754) ([@nicwestvold](https://github.com/nicwestvold))
+
+#### Authors: 1
+
+- Nic Westvold ([@nicwestvold](https://github.com/nicwestvold))
+
+---
+
+# v9.3.5 (Tue Dec 15 2026)
+
+#### 🐛 Bug Fix
+
+- ci: migrate get-vault-secrets to v2.2.1 [#1742](https://github.com/grafana/scenes/pull/1742) ([@eloymg](https://github.com/eloymg))
+- `@grafana/scenes`
+  - Variables: Stop self-referencing loops and detect circular dependencies [#1746](https://github.com/grafana/scenes/pull/1746) ([@harisrozajac](https://github.com/harisrozajac))
+- `@grafana/scenes-react`, `@grafana/scenes`
+  - chore(deps): update dependency @types/lodash to v4.17.28 [#1749](https://github.com/grafana/scenes/pull/1749) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 3
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- Eloy Moreno ([@eloymg](https://github.com/eloymg))
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+
+---
+
+# v9.3.4 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - ConstantVariable: Report a value that references itself as a variable error [#1738](https://github.com/grafana/scenes/pull/1738) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
+# v9.3.3 (Fri Dec 11 2026)
+
+#### 🐛 Bug Fix
+
+- chore(deps): update dependency react-use to v17.6.1 [#1547](https://github.com/grafana/scenes/pull/1547) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+- `@grafana/scenes`
+  - CustomVariable: Set an error on the variable instead of crashing the scene on invalid JSON [#1739](https://github.com/grafana/scenes/pull/1739) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+  - Performance: Clear User Timing entries after recording them [#1740](https://github.com/grafana/scenes/pull/1740) ([@harisrozajac](https://github.com/harisrozajac))
+- `scenes-app`, `@grafana/scenes-react`, `@grafana/scenes`
+  - fix(deps): update react monorepo [#1571](https://github.com/grafana/scenes/pull/1571) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+
+#### Authors: 3
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
+# v9.3.2 (Tue Dec 08 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - VariableDependencyConfig: Find variables behind double quoted bracket paths [#1731](https://github.com/grafana/scenes/pull/1731) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
+# v9.3.1 (Tue Dec 08 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - SceneDataTransformer: Fix regex-formatted variables breaking transformations [#1730](https://github.com/grafana/scenes/pull/1730) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+#### Authors: 1
+
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+
+---
+
+# v9.3.0 (Mon Nov 16 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - SceneQueryRunner: Let the scene root adjust ad hoc filters per request [#1671](https://github.com/grafana/scenes/pull/1671) ([@samjewell](https://github.com/samjewell))
+
+#### 🐛 Bug Fix
+
+- `scenes-app`, `@grafana/scenes`
+  - Dependencies: Bump plugin-compat to 0.11.0 [#1718](https://github.com/grafana/scenes/pull/1718) ([@leventebalogh](https://github.com/leventebalogh))
+- `@grafana/scenes`
+  - Annotations: Support lazily resolved transformers [#1683](https://github.com/grafana/scenes/pull/1683) ([@leventebalogh](https://github.com/leventebalogh))
+  - VizPanel: Show the alert state as a bell instead of a heart [#1713](https://github.com/grafana/scenes/pull/1713) ([@dhalachliyski](https://github.com/dhalachliyski))
+
+#### Authors: 3
+
+- Deyan Halachliyski ([@dhalachliyski](https://github.com/dhalachliyski))
+- Levente Balogh ([@leventebalogh](https://github.com/leventebalogh))
+- Sam Jewell ([@samjewell](https://github.com/samjewell))
+
+---
+
+# v9.2.2 (Wed Nov 04 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - AdHocFilters: Stop using getDataSourceSrv in patched getAdhocFilters [#1706](https://github.com/grafana/scenes/pull/1706) ([@leventebalogh](https://github.com/leventebalogh))
+- `scenes-app`, `@grafana/scenes`
+  - Datasources: Use async data source APIs from plugin-compat [#1705](https://github.com/grafana/scenes/pull/1705) ([@leventebalogh](https://github.com/leventebalogh))
+
+#### 🏠 Internal
+
+- `@grafana/scenes`
+  - Variables: Use async data source list API in DataSourceVariable [#1707](https://github.com/grafana/scenes/pull/1707) ([@leventebalogh](https://github.com/leventebalogh))
+
+#### Authors: 1
+
+- Levente Balogh ([@leventebalogh](https://github.com/leventebalogh))
+
+---
+
+# v9.2.1 (Mon Nov 02 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - fix(guards): remove type imports to prevent conflicts [#1710](https://github.com/grafana/scenes/pull/1710) ([@jackw](https://github.com/jackw))
+
+#### Authors: 1
+
+- Jack Westbrook ([@jackw](https://github.com/jackw))
+
+---
+
+# v9.2.0 (Fri Oct 30 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - sceneUtils: directly export helpers [#1704](https://github.com/grafana/scenes/pull/1704) ([@jackw](https://github.com/jackw))
+
+#### Authors: 1
+
+- Jack Westbrook ([@jackw](https://github.com/jackw))
+
+---
+
+# v9.1.2 (Thu Oct 29 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Data layers: Let layers opt out per consumer and always clear results on disable [#1664](https://github.com/grafana/scenes/pull/1664) ([@harisrozajac](https://github.com/harisrozajac))
+
+#### Authors: 1
+
+- Haris Rozajac ([@harisrozajac](https://github.com/harisrozajac))
+
+---
+
+# v9.1.1 (Thu Oct 29 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - VizPanel: Don't clear field values of a previous panel when the renderer is reused [#1700](https://github.com/grafana/scenes/pull/1700) ([@gelicia](https://github.com/gelicia))
+
+#### Authors: 1
+
+- Kristina ([@gelicia](https://github.com/gelicia))
+
+---
+
+# v9.1.0 (Tue Oct 27 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - VizPanel: Pass the fit-content max height to the panel [#1698](https://github.com/grafana/scenes/pull/1698) ([@adela-almasan](https://github.com/adela-almasan))
+
+#### Authors: 1
+
+- Adela Almasan ([@adela-almasan](https://github.com/adela-almasan))
+
+---
+
+# v9.0.0 (Fri Oct 23 2026)
+
+#### 💥 Breaking Change
+
+- `scenes-app`, `@grafana/scenes-react`, `@grafana/scenes`
+  - Deps: Require Grafana >=12.4 and update to latest 12.x [#1569](https://github.com/grafana/scenes/pull/1569) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### 🏠 Internal
+
+- `scenes-app`, `@grafana/scenes-react`
+  - Scenes app: Fix the demo app with docker and local Grafana [#1691](https://github.com/grafana/scenes/pull/1691) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### Authors: 1
+
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+
+---
+
+# v8.22.0 (Thu Oct 15 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - Filters: Allows All interpolation and fixes groupBy dismissal bug [#1673](https://github.com/grafana/scenes/pull/1673) ([@mdvictor](https://github.com/mdvictor))
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Preserve runtime transformation source values during panel cleanup [#1655](https://github.com/grafana/scenes/pull/1655) ([@fastfrwrd](https://github.com/fastfrwrd))
+
+#### Authors: 2
+
+- Paul Marbach ([@fastfrwrd](https://github.com/fastfrwrd))
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
+# v8.21.2 (Tue Oct 13 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - I18n: Download translations from Crowdin [#1680](https://github.com/grafana/scenes/pull/1680) ([@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot]))
+
+#### Authors: 1
+
+- [@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot])
+
+---
+
+# v8.21.1 (Mon Oct 12 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - AdHocFilters: Add test ids to the filters combobox and fix duplicate group by input id [#1684](https://github.com/grafana/scenes/pull/1684) ([@mdvictor](https://github.com/mdvictor))
+  - I18n: Download translations from Crowdin [#1678](https://github.com/grafana/scenes/pull/1678) ([@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot]))
+
+#### Authors: 2
+
+- [@grafana-pr-automation[bot]](https://github.com/grafana-pr-automation[bot])
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
+# v8.21.0 (Tue Oct 06 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - Macros: Add ${__theme} macro for theme tokens [#1672](https://github.com/grafana/scenes/pull/1672) ([@adela-almasan](https://github.com/adela-almasan))
+
+#### Authors: 1
+
+- Adela Almasan ([@adela-almasan](https://github.com/adela-almasan))
+
+---
+
+# v8.20.1 (Wed Sep 30 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Chore: update adhoc filter styles [#1668](https://github.com/grafana/scenes/pull/1668) ([@ashharrison90](https://github.com/ashharrison90))
+
+#### Authors: 1
+
+- Ashley Harrison ([@ashharrison90](https://github.com/ashharrison90))
+
+---
+
+# v8.20.0 (Wed Sep 30 2026)
+
+#### 🚀 Enhancement
+
+- `scenes-app`, `@grafana/scenes`
+  - VizPanel: Runtime transformations API [#1651](https://github.com/grafana/scenes/pull/1651) ([@gtk-grafana](https://github.com/gtk-grafana) [@fastfrwrd](https://github.com/fastfrwrd))
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Adhoc filters: Use component height theme token [#1665](https://github.com/grafana/scenes/pull/1665) ([@ashharrison90](https://github.com/ashharrison90))
+
+#### Authors: 3
+
+- Ashley Harrison ([@ashharrison90](https://github.com/ashharrison90))
+- Galen Kistler ([@gtk-grafana](https://github.com/gtk-grafana))
+- Paul Marbach ([@fastfrwrd](https://github.com/fastfrwrd))
+
+---
+
+# v8.19.0 (Thu Sep 24 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - SceneTimePicker: Hide timeSetings based on new state [#1658](https://github.com/grafana/scenes/pull/1658) ([@juanicabanas](https://github.com/juanicabanas))
+
+#### Authors: 1
+
+- Juan Cabanas ([@juanicabanas](https://github.com/juanicabanas))
+
+---
+
+# v8.18.3 (Wed Sep 23 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Dashboards: Move PanelContextProvider above PanelChrome [#1654](https://github.com/grafana/scenes/pull/1654) ([@mdvictor](https://github.com/mdvictor))
+
+#### Authors: 1
+
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
+# v8.18.2 (Fri Sep 18 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - Undo/redo support for scene objects [#1645](https://github.com/grafana/scenes/pull/1645) ([@ifrost](https://github.com/ifrost))
+
+#### Authors: 1
+
+- Piotr Jamróz ([@ifrost](https://github.com/ifrost))
+
+---
+
+# v8.18.1 (Fri Sep 18 2026)
+
+#### 🐛 Bug Fix
+
+- `@grafana/scenes`
+  - CustomVariable: Do not keep a value after its dependency clears [#1649](https://github.com/grafana/scenes/pull/1649) ([@ericrshields](https://github.com/ericrshields))
+
+#### Authors: 1
+
+- Eric Shields ([@ericrshields](https://github.com/ericrshields))
+
+---
+
+# v8.18.0 (Wed Sep 16 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - SceneDataTransformer: support system and URL provided transformations [#1614](https://github.com/grafana/scenes/pull/1614) ([@dprokop](https://github.com/dprokop) [@gtk-grafana](https://github.com/gtk-grafana))
+
+#### 🐛 Bug Fix
+
+- CI: Harden the release pipeline after the v8.17.0 release [#1642](https://github.com/grafana/scenes/pull/1642) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### Authors: 3
+
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+- Dominik Prokop ([@dprokop](https://github.com/dprokop))
+- Galen Kistler ([@gtk-grafana](https://github.com/gtk-grafana))
+
+---
+
+# v8.17.0 (Thu Sep 10 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - Macros: Add $__namespace macro [#1639](https://github.com/grafana/scenes/pull/1639) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+  - AdhocFilters: Fixes incorrect border color [#1624](https://github.com/grafana/scenes/pull/1624) ([@torkelo](https://github.com/torkelo))
+- `scenes-app`, `@grafana/scenes-react`, `@grafana/scenes`
+  - Deps: Migrate to React 19.2.8 [#1620](https://github.com/grafana/scenes/pull/1620) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+
+#### 🐛 Bug Fix
+
+- CI: Release through a pull request instead of committing to main [#1640](https://github.com/grafana/scenes/pull/1640) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+- fix(security/medium/packages/scenes-app): update dependency react-router-dom to v6.30.5 [security] [#1615](https://github.com/grafana/scenes/pull/1615) ([@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot]))
+- `@grafana/scenes`
+  - Variables: Localize the native All option label [#1638](https://github.com/grafana/scenes/pull/1638) ([@Sergej-Vlasov](https://github.com/Sergej-Vlasov))
+  - AdHocFiltersVariable: Stop rendering match all pills as disabled [#1622](https://github.com/grafana/scenes/pull/1622) ([@samjewell](https://github.com/samjewell))
+  - QueryVariable: surface query errors reported only via data.errors [#1635](https://github.com/grafana/scenes/pull/1635) ([@tskarhed](https://github.com/tskarhed))
+  - Filters: Do not store empty groupBy values [#1633](https://github.com/grafana/scenes/pull/1633) ([@mdvictor](https://github.com/mdvictor))
+  - Variables: Fix multi value picker leaving the variable out of sync when clearing [#1631](https://github.com/grafana/scenes/pull/1631) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+  - Dashboards: Add assistant button in panel status popup [#1629](https://github.com/grafana/scenes/pull/1629) ([@mdvictor](https://github.com/mdvictor))
+  - Variables: Fix multi value picker staying empty after clearing the selection [#1630](https://github.com/grafana/scenes/pull/1630) ([@ivanortegaalba](https://github.com/ivanortegaalba))
+  - fix(SceneQueryRunner): secondary query behavior fixes [#1597](https://github.com/grafana/scenes/pull/1597) ([@gtk-grafana](https://github.com/gtk-grafana) [@drew08t](https://github.com/drew08t))
+  - Performance: Export POST_STORM_WINDOW from SceneRenderProfiler [#1618](https://github.com/grafana/scenes/pull/1618) ([@mmandrus](https://github.com/mmandrus))
+
+#### Authors: 10
+
+- [@renovate-sh-app[bot]](https://github.com/renovate-sh-app[bot])
+- [@Sergej-Vlasov](https://github.com/Sergej-Vlasov)
+- Drew Slobodnjak ([@drew08t](https://github.com/drew08t))
+- Galen Kistler ([@gtk-grafana](https://github.com/gtk-grafana))
+- Ivan Ortega Alba ([@ivanortegaalba](https://github.com/ivanortegaalba))
+- Michael Mandrus ([@mmandrus](https://github.com/mmandrus))
+- Sam Jewell ([@samjewell](https://github.com/samjewell))
+- Tobias Skarhed ([@tskarhed](https://github.com/tskarhed))
+- Torkel Ödegaard ([@torkelo](https://github.com/torkelo))
+- Victor Marin ([@mdvictor](https://github.com/mdvictor))
+
+---
+
 # v8.16.1 (Thu Aug 20 2026)
 
 #### 🐛 Bug Fix

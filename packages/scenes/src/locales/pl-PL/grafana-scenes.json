@@ -2,12 +2,14 @@
   "grafana-scenes": {
     "components": {
       "adhoc-filter-pill": {
+        "all-values": "Wszystkie",
         "edit-filter-with-key": "Edytuj filtr z kluczem {{keyLabel}}",
         "managed-filter": "Filtr zarządzany ({{origin}})",
         "non-applicable": "Filtr nie ma zastosowania",
         "remove-filter-with-key": "Usuń filtr z kluczem {{keyLabel}}"
       },
       "adhoc-filters-combobox": {
+        "all-values": "Wszystkie",
         "remove-filter-value": "Usuń wartość filtra – {{itemLabel}}",
         "use-custom-value": "Użyj wartości niestandardowej: {{itemLabel}}"
       },
@@ -30,6 +32,14 @@
         "applied-by-default": "Zastosowano domyślnie do tego pulpitu. W przypadku edycji zmiana zostanie uwzględniona na innych pulpitach.",
         "group-by-key": "Grupuj według: {{keyLabel}}",
         "remove-group-by-key": "Usuń grupowanie według: {{keyLabel}}"
+      },
+      "layout": {
+        "grid": {
+          "scene-grid-layout": {
+            "move-panel": "Przenieś panel",
+            "resize-panel": "Zmień rozmiar panelu"
+          }
+        }
       },
       "nested-scene-renderer": {
         "collapse-button-label": "Zwiń scenę",
@@ -71,6 +81,7 @@
       },
       "viz-panel-renderer": {
         "loading-plugin-panel": "Ładowanie panelu wtyczki…",
+        "outdated-plugin-error": "Wystąpił nieoczekiwany błąd. Ten problem może rozwiązać zaktualizowanie wtyczki „{{pluginName}}” do najnowszej wersji.",
         "panel-plugin-has-no-panel-component": "Wtyczka panelu nie zawiera komponentu panelu"
       },
       "viz-panel-series-limit": {
@@ -84,6 +95,9 @@
       },
       "loading-indicator": {
         "content-cancel-query": "Anuluj zapytanie"
+      },
+      "time-shift-alignment-processor": {
+        "no-data-notice": "Nie zwrócono danych do porównania zakresów czasu"
       }
     },
     "variables": {
@@ -132,7 +146,7 @@
         "tooltip-restore-groupby-set-by-this-dashboard": "Przywróć grupowanie ustawione przez ten pulpit."
       },
       "expression-hint-placeholder": {
-        "press-enter-to-apply": ""
+        "press-enter-to-apply": "Naciśnij klawisz Enter, aby zastosować"
       },
       "format-registry": {
         "formats": {
@@ -186,6 +200,7 @@
         "placeholder-enter-value": "Wprowadź wartość"
       },
       "variable-value-select": {
+        "all-label": "Wszystkie",
         "placeholder-select-value": "Wybierz wartość"
       }
     }

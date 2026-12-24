@@ -41,6 +41,7 @@ import { ExtraQueryDataProcessor, ExtraQueryProvider, isExtraQueryProvider } fro
 import { extraQueryProcessingOperator, passthroughProcessor } from './extraQueryProcessingOperator';
 import { filterAnnotations } from './layers/annotations/filterAnnotations';
 import { getEnrichedDataRequest } from './getEnrichedDataRequest';
+import { getEnrichedDataRequestFilters } from './getEnrichedDataRequestFilters';
 import { QueryProfilerLike, registerQueryWithController } from './registerQueryWithController';
 import { findPanelProfiler } from '../utils/findPanelProfiler';
 import { AdHocFiltersVariable } from '../variables/adhoc/AdHocFiltersVariable';
@@ -489,6 +490,14 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
   }
 
   private shouldRunQueriesOnActivate() {
+    if (this._drilldownDependenciesManager.haveAppliedValuesChanged(this)) {
+      writeSceneLog(
+        'SceneQueryRunner',
+        'Ad hoc filters changed while inactive, shouldRunQueriesOnActivate returns true'
+      );
+      return true;
+    }
+
     if (this._variableValueRecorder.hasDependenciesChanged(this)) {
       writeSceneLog(
         'SceneQueryRunner',
@@ -742,6 +751,7 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     }
 
     clone['_variableValueRecorder'] = this._variableValueRecorder.cloneAndRecordCurrentValuesForSceneObject(this);
+    clone['_drilldownDependenciesManager'].copyAppliedValuesFrom(this._drilldownDependenciesManager);
     clone['_containerWidth'] = this._containerWidth;
     clone['_results'].next({ origin: this, data: this.state.data ?? emptyPanelData });
 
@@ -774,7 +784,8 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
       ...getEnrichedDataRequest(this),
     };
 
-    const filters = this._drilldownDependenciesManager.getFilters();
+    // This lets the scene root adjust the ad hoc filters sent by this runner, before they are deduplicated
+    const filters = this._drilldownDependenciesManager.getFilters((f) => getEnrichedDataRequestFilters(this, f));
     const groupByKeys = this._drilldownDependenciesManager.getGroupByKeys();
 
     if (filters) {
@@ -784,6 +795,8 @@ export class SceneQueryRunner extends SceneObjectBase<QueryRunnerState> implemen
     if (groupByKeys) {
       request.groupByKeys = groupByKeys;
     }
+
+    this._drilldownDependenciesManager.recordAppliedValues();
 
     request.targets = request.targets.map((query) => {
       if (

@@ -16,12 +16,17 @@ import {
   PanelProps,
   toUtc,
   DataTransformerConfig,
+  DataTopic,
+  CustomTransformOperator,
+  DataFrame,
 } from '@grafana/data';
 import * as grafanaData from '@grafana/data';
+import { Observable, map as rxMap } from 'rxjs';
 import { getPanelPlugin } from '../../../utils/test/__mocks__/pluginMocks';
 
 import { VizPanel, VizPanelState } from './VizPanel';
 import { SceneDataNode } from '../../core/SceneDataNode';
+import { SceneObjectBase } from '../../core/SceneObjectBase';
 import { SeriesVisibilityChangeMode } from '@grafana/ui';
 import { SceneTimeRange } from '../../core/SceneTimeRange';
 import { act, render, screen } from '@testing-library/react';
@@ -33,13 +38,18 @@ import { mockTransformationsRegistry } from '../../utils/mockTransformationsRegi
 import { SceneQueryRunner } from '../../querying/SceneQueryRunner';
 import { SceneVariableSet } from '../../variables/sets/SceneVariableSet';
 import { TestVariable } from '../../variables/variants/TestVariable';
+import { AdHocFiltersVariable } from '../../variables/adhoc/AdHocFiltersVariable';
 
 let pluginToLoad: PanelPlugin | undefined;
+/** Plugins the import cache holds per id, for the tests that need it to answer differently per plugin. */
+let mockPluginCache: Record<string, PanelPlugin | undefined> = {};
+let mockImportPanelPlugin: jest.Mock = jest.fn(() => Promise.resolve(undefined));
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getPluginImportUtils: () => ({
-    getPanelPluginFromCache: jest.fn(() => pluginToLoad),
+    getPanelPluginFromCache: jest.fn((pluginId: string) => mockPluginCache[pluginId] ?? pluginToLoad),
+    importPanelPlugin: (pluginId: string) => mockImportPanelPlugin(pluginId),
   }),
 }));
 
@@ -47,6 +57,20 @@ jest.mock('react-use', () => ({
   ...jest.requireActual('react-use'),
   useMeasure: () => [() => {}, { width: 500, height: 500 }],
 }));
+
+const doublerTransformation = {
+  id: 'doubler',
+  name: 'doubler',
+  operator: () => (source: Observable<DataFrame[]>) =>
+    source.pipe(
+      rxMap((frames) =>
+        frames.map((frame) => ({
+          ...frame,
+          fields: frame.fields.map((field) => ({ ...field, values: field.values.map((v) => v * 2) })),
+        }))
+      )
+    ),
+};
 
 interface OptionsPlugin1 {
   showThresholds: boolean;
@@ -672,7 +696,6 @@ describe('VizPanel', () => {
 
       pluginToLoad = getTestPlugin1();
       pluginToLoad.onPanelMigration = onPanelMigration;
-      // @ts-expect-error
       pluginToLoad.shouldMigrate = shouldMigrate.mockReturnValue(true);
 
       await panel.activate();
@@ -690,7 +713,6 @@ describe('VizPanel', () => {
 
       pluginToLoad = getTestPlugin1();
       pluginToLoad.onPanelMigration = onPanelMigration;
-      // @ts-expect-error
       pluginToLoad.shouldMigrate = shouldMigrate.mockReturnValue(false);
 
       await panel.activate();
@@ -708,7 +730,6 @@ describe('VizPanel', () => {
 
       pluginToLoad = getTestPlugin1();
       pluginToLoad.onPanelMigration = onPanelMigration;
-      // @ts-expect-error
       pluginToLoad.shouldMigrate = shouldMigrate.mockReturnValue(false);
 
       await panel.activate();
@@ -1030,7 +1051,7 @@ describe('VizPanel', () => {
 
       it('links to the alert rule when a ruleUID is present', async () => {
         const { container } = setup({
-          dashboardId: 1,
+          dashboardUID: '1',
           panelId: 1,
           id: 1,
           state: AlertState.Alerting,
@@ -1046,7 +1067,7 @@ describe('VizPanel', () => {
 
       it('renders a non-interactive icon when there is no ruleUID', async () => {
         const { container } = setup({
-          dashboardId: 1,
+          dashboardUID: '1',
           panelId: 1,
           id: 1,
           state: AlertState.OK,
@@ -1185,6 +1206,7 @@ describe('VizPanel', () => {
           name: 'transformation3',
           operator: () => (source) => source,
         },
+        doublerTransformation,
       ]);
     });
 
@@ -1361,6 +1383,32 @@ describe('VizPanel', () => {
       expect(panel.applyFieldConfig(testData)).not.toBe(first);
     });
 
+    it('re-renders a title interpolating a filter key when a match-all filter on it is removed', async () => {
+      const filtersVar = new AdHocFiltersVariable({
+        name: 'filters',
+        datasource: { uid: 'ds' },
+        applyMode: 'manual',
+        filters: [{ key: 'env', operator: '=~', value: '.*' }],
+      });
+      const panel = new VizPanel<OptionsPlugin1, FieldConfigPlugin1>({
+        pluginId: 'custom-plugin-id',
+        title: 'Env ${filters["env"]}',
+        $timeRange: new SceneTimeRange(),
+        $variables: new SceneVariableSet({ variables: [filtersVar] }),
+      });
+      pluginToLoad = getTestPlugin1();
+      panel.activate();
+      await Promise.resolve();
+      expect(panel.interpolate(panel.state.title, undefined, 'text')).toBe('Env All');
+
+      const forceRenderSpy = jest.spyOn(panel, 'forceRender');
+      filtersVar.updateFilters([]);
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(forceRenderSpy).toHaveBeenCalled();
+      expect(panel.interpolate(panel.state.title, undefined, 'text')).toBe('Env ');
+    });
+
     it('should keep the cache when the changed variable is not referenced by the panel', async () => {
       const { panel, variable } = await setup({ title: 'Panel with no variables' });
 
@@ -1371,6 +1419,450 @@ describe('VizPanel', () => {
       await new Promise((r) => setTimeout(r, 1));
 
       expect(panel.applyFieldConfig(testData)).toBe(first);
+    });
+  });
+
+  describe('getPluginAsync', () => {
+    beforeEach(() => {
+      pluginToLoad = undefined;
+      mockPluginCache = {};
+      mockImportPanelPlugin = jest.fn(() => Promise.resolve(undefined));
+    });
+
+    it('resolves without importing when the plugin is already in the cache', async () => {
+      const plugin = getPanelPlugin({ id: 'custom-plugin-id' }, () => <div />);
+      mockPluginCache = { 'custom-plugin-id': plugin };
+
+      const panel = new VizPanel({ pluginId: 'custom-plugin-id' });
+
+      await expect(panel.getPluginAsync()).resolves.toBe(plugin);
+      expect(mockImportPanelPlugin).not.toHaveBeenCalled();
+    });
+
+    it('shares one import between concurrent callers and the panel activating', async () => {
+      const plugin = getPanelPlugin({ id: 'custom-plugin-id' }, () => <div />);
+
+      mockImportPanelPlugin = jest.fn(() => {
+        mockPluginCache['custom-plugin-id'] = plugin;
+        return Promise.resolve(plugin);
+      });
+
+      const panel = new VizPanel({ pluginId: 'custom-plugin-id' });
+
+      const [first, second] = [panel.getPluginAsync(), panel.getPluginAsync()];
+      panel.activate();
+
+      await expect(first).resolves.toBe(plugin);
+      await expect(second).resolves.toBe(plugin);
+      expect(mockImportPanelPlugin).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects when the import does, and does not retry it', async () => {
+      mockImportPanelPlugin = jest.fn(() => Promise.reject(new Error('boom')));
+
+      const panel = new VizPanel({ pluginId: 'custom-plugin-id' });
+
+      await expect(panel.getPluginAsync()).rejects.toThrow('boom');
+      await expect(panel.getPluginAsync()).rejects.toThrow('boom');
+      expect(mockImportPanelPlugin).toHaveBeenCalledTimes(1);
+    });
+
+    it('imports again when the viz type changes', async () => {
+      const pluginA = getPanelPlugin({ id: 'plugin-a' }, () => <div />);
+      const pluginB = getPanelPlugin({ id: 'plugin-b' }, () => <div />);
+
+      mockImportPanelPlugin = jest.fn((pluginId: string) =>
+        Promise.resolve(pluginId === 'plugin-a' ? pluginA : pluginB)
+      );
+
+      const panel = new VizPanel({ pluginId: 'plugin-a' });
+
+      await expect(panel.getPluginAsync()).resolves.toBe(pluginA);
+
+      panel.setState({ pluginId: 'plugin-b' });
+
+      await expect(panel.getPluginAsync()).resolves.toBe(pluginB);
+      expect(mockImportPanelPlugin).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('system transformations provider', () => {
+    const seriesData = () => ({
+      state: LoadingState.Done,
+      timeRange: getDefaultTimeRange(),
+      series: [toDataFrame({ fields: [{ name: 'value', type: FieldType.number, values: [1, 2, 3] }] })],
+    });
+
+    const doubler: DataTransformerConfig = { id: 'doubler', options: {} };
+
+    function pluginContributing(
+      pluginId: string,
+      transformations: {
+        prepend?: Array<DataTransformerConfig | CustomTransformOperator>;
+        append?: Array<DataTransformerConfig | CustomTransformOperator>;
+      }
+    ) {
+      const plugin = getPanelPlugin({ id: pluginId }, () => <div />);
+
+      // The contract is a Grafana 13 addition to PanelPlugin; scenes builds against >= 11.6, so tests
+      // attach it the way a newer @grafana/data would expose it.
+      Object.assign(plugin, {
+        getSystemTransformations: () => ({ prepend: [], append: [], ...transformations }),
+      });
+
+      return plugin;
+    }
+
+    function setup(
+      { pluginId = 'custom-plugin-id', applyPluginTransformations = true }: Partial<VizPanelState> = {},
+      transformations: DataTransformerConfig[] = []
+    ) {
+      const source = new SceneDataNode({ data: seriesData() });
+      const transformer = new SceneDataTransformer({ $data: source, transformations });
+      const panel = new VizPanel({ pluginId, applyPluginTransformations, $data: transformer });
+
+      return { panel, transformer, source };
+    }
+
+    beforeAll(() => {
+      mockTransformationsRegistry([doublerTransformation]);
+    });
+
+    beforeEach(() => {
+      pluginToLoad = undefined;
+      mockPluginCache = {};
+      mockImportPanelPlugin = jest.fn(() => Promise.resolve(undefined));
+    });
+
+    it('keeps runtime source values for reset while the renderer clears obsolete arrays', async () => {
+      const original = toDataFrame({ fields: [{ name: 'value', values: [1, 2, 3] }] });
+      const source = new SceneDataNode({
+        data: { state: LoadingState.Done, timeRange: getDefaultTimeRange(), series: [original] },
+      });
+      const transformer = new SceneDataTransformer({ $data: source, transformations: [] });
+      const panel = new VizPanel({
+        pluginId: 'custom-plugin-id',
+        $timeRange: new SceneTimeRange(),
+        $data: transformer,
+        _UNSAFE_clearPreviousFieldValues: true,
+      });
+      pluginToLoad = getTestPlugin1();
+
+      render(<panel.Component model={panel} />);
+      await screen.findByText('My custom panel');
+
+      act(() => panel.getRuntimeTransformations().set('test', [{ id: 'doubler', options: {} }]));
+      const transformedValues = panelProps!.data.series[0].fields[0].values;
+
+      expect(transformedValues).toEqual([2, 4, 6]);
+      expect(original.fields[0].values).toEqual([1, 2, 3]);
+      expect(panel.state._UNSAFE_clearPreviousFieldValues).toBe(true);
+
+      act(() => panel.getRuntimeTransformations().set('test', []));
+
+      expect(panelProps!.data.series[0].fields[0].values).toEqual([1, 2, 3]);
+      expect(transformedValues).toEqual([]);
+
+      act(() => source.setState({ data: { ...source.state.data, series: [] } }));
+      expect(original.fields[0].values).toEqual([]);
+    });
+
+    describe('when the renderer is reused for another panel instance', () => {
+      const renderBeforeActivationDefault = SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT;
+
+      beforeEach(() => {
+        SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = true;
+      });
+
+      afterEach(() => {
+        SceneObjectBase.RENDER_BEFORE_ACTIVATION_DEFAULT = renderBeforeActivationDefault;
+      });
+
+      function panelWithValues(values: number[]) {
+        const original = toDataFrame({ fields: [{ name: 'value', values }] });
+        const source = new SceneDataNode({
+          data: { state: LoadingState.Done, timeRange: getDefaultTimeRange(), series: [original] },
+        });
+        const panel = new VizPanel({
+          key: 'panel-1',
+          pluginId: 'values-plugin-id',
+          $timeRange: new SceneTimeRange(),
+          $data: new SceneDataTransformer({ $data: source, transformations: [] }),
+          _UNSAFE_clearPreviousFieldValues: true,
+        });
+
+        return { panel, original };
+      }
+
+      function Slot({ current }: { current: VizPanel }) {
+        return <current.Component key="panel-1" model={current} />;
+      }
+
+      it('keeps the data of a panel that is swapped out and back in', async () => {
+        pluginToLoad = getPanelPlugin({ id: 'values-plugin-id' }, ({ data }) => (
+          <div>{`values: ${data.series.map((frame) => frame.fields[0].values.join(',')).join('|')}`}</div>
+        ));
+        const a = panelWithValues([1, 2, 3]);
+        const b = panelWithValues([4, 5, 6]);
+
+        const { rerender } = render(<Slot current={a.panel} />);
+        await screen.findByText('values: 1,2,3');
+
+        rerender(<Slot current={b.panel} />);
+        await screen.findByText('values: 4,5,6');
+        expect(a.original.fields[0].values).toEqual([1, 2, 3]);
+
+        rerender(<Slot current={a.panel} />);
+        await screen.findByText('values: 1,2,3');
+        expect(a.original.fields[0].values).toEqual([1, 2, 3]);
+        expect(b.original.fields[0].values).toEqual([4, 5, 6]);
+      });
+    });
+
+    it('contributes the transformations of the plugin for the current pluginId', () => {
+      pluginToLoad = pluginContributing('custom-plugin-id', { append: [doubler] });
+      const { panel, transformer } = setup();
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations().append).toEqual([
+        { ...doubler, origin: 'plugin', position: 'append' },
+      ]);
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+      // Nothing it contributes reaches the array that gets persisted and edited
+      expect(transformer.state.transformations).toEqual([]);
+    });
+
+    it('drops what the previous plugin contributed on a viz type change', async () => {
+      const pluginA = pluginContributing('plugin-a', { append: [doubler] });
+      const pluginB = pluginContributing('plugin-b', {});
+
+      mockPluginCache = { 'plugin-a': pluginA, 'plugin-b': pluginB };
+
+      const { panel, transformer } = setup({ pluginId: 'plugin-a' });
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations().append).toHaveLength(1);
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+
+      await panel.changePluginType('plugin-b');
+
+      expect(panel.getPlugin()).toBe(pluginB);
+      expect(transformer.getResolvedSystemTransformations().append).toEqual([]);
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+    });
+
+    it('drops what the previous plugin contributed when the new viz type does not implement the contract', async () => {
+      const pluginA = pluginContributing('plugin-a', { append: [doubler] });
+      // Not pluginContributing({}) - a plugin with no getSystemTransformations at all, which is the
+      // common case and the one the capability guard can wrongly skip
+      const pluginB = getPanelPlugin({ id: 'plugin-b' }, () => <div />);
+
+      mockPluginCache = { 'plugin-a': pluginA, 'plugin-b': pluginB };
+
+      const { panel, transformer } = setup({ pluginId: 'plugin-a' });
+
+      panel.activate();
+
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+
+      await panel.changePluginType('plugin-b');
+
+      expect(panel.getPlugin()).toBe(pluginB);
+      expect(transformer.getResolvedSystemTransformations().append).toEqual([]);
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+    });
+
+    it('reprocesses when the plugin finishes loading', async () => {
+      const plugin = pluginContributing('custom-plugin-id', { append: [doubler] });
+      let resolveImport: () => void = () => {};
+
+      mockImportPanelPlugin = jest.fn(
+        () =>
+          new Promise<PanelPlugin | undefined>((resolve) => {
+            resolveImport = () => {
+              mockPluginCache['custom-plugin-id'] = plugin;
+              resolve(plugin);
+            };
+          })
+      );
+
+      const { panel, transformer } = setup();
+
+      panel.activate();
+
+      // The first pass runs against the frames as they are, with no plugin resolved yet
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+      expect(mockImportPanelPlugin).toHaveBeenCalledWith('custom-plugin-id');
+
+      resolveImport();
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+      expect(transformer.getResolvedSystemTransformations().append).toHaveLength(1);
+    });
+
+    it('runs one pass when the plugin is already cached', () => {
+      mockPluginCache = { 'custom-plugin-id': pluginContributing('custom-plugin-id', { append: [doubler] }) };
+
+      const { panel, transformer } = setup();
+      const onTransformerState = jest.fn();
+      transformer.subscribeToState(onTransformerState);
+
+      panel.activate();
+
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+      // The panel adopts the plugin from its activation handler, which runs before $data is
+      // activated, so the transformer's own first pass already resolves it
+      expect(onTransformerState).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not re-run the pipeline when the loaded plugin does not implement the contract', async () => {
+      const plugin = getPanelPlugin({ id: 'custom-plugin-id' }, () => <div />);
+      let resolveImport: () => void = () => {};
+
+      mockImportPanelPlugin = jest.fn(
+        () =>
+          new Promise<PanelPlugin | undefined>((resolve) => {
+            resolveImport = () => {
+              mockPluginCache['custom-plugin-id'] = plugin;
+              resolve(plugin);
+            };
+          })
+      );
+
+      const { panel, transformer } = setup({}, [doubler]);
+
+      panel.activate();
+
+      // value * 2 from the user transformation, with no plugin resolved yet
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+
+      const onTransformerState = jest.fn();
+      transformer.subscribeToState(onTransformerState);
+
+      resolveImport();
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(panel.getPlugin()).toBe(plugin);
+      // The plugin contributes nothing, so forcing the whole user pipeline through a second pass
+      // would be wasted work on every panel of a dashboard
+      expect(onTransformerState).not.toHaveBeenCalled();
+    });
+
+    it('reprocesses on re-activation when the plugin arrived while the transformer was inactive', async () => {
+      const plugin = pluginContributing('custom-plugin-id', { append: [doubler] });
+      let resolveImport: () => void = () => {};
+
+      mockImportPanelPlugin = jest.fn(
+        () =>
+          new Promise<PanelPlugin | undefined>((resolve) => {
+            resolveImport = () => {
+              mockPluginCache['custom-plugin-id'] = plugin;
+              resolve(plugin);
+            };
+          })
+      );
+
+      const { panel, transformer } = setup();
+      const deactivate = panel.activate();
+
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+
+      deactivate();
+      resolveImport();
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(transformer.isActive).toBe(false);
+
+      panel.activate();
+
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([2, 4, 6]);
+    });
+
+    it('contributes nothing and does not reject when the plugin import fails', async () => {
+      mockImportPanelPlugin = jest.fn(() => Promise.reject(new Error('boom')));
+
+      const { panel, transformer } = setup();
+
+      panel.activate();
+      await new Promise((r) => setTimeout(r, 1));
+
+      expect(transformer.getResolvedSystemTransformations()).toEqual({ prepend: [], append: [] });
+      expect(transformer.state.data?.state).toBe(LoadingState.Done);
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+    });
+
+    it('contributes nothing when the plugin does not implement the contract', () => {
+      pluginToLoad = getPanelPlugin({ id: 'custom-plugin-id' }, () => <div />);
+      const { panel, transformer } = setup();
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations()).toEqual({ prepend: [], append: [] });
+    });
+
+    it('drops anything the plugin contributes for a topic other than series', () => {
+      const annotationsOnly: DataTransformerConfig = { id: 'transformer1', options: {}, topic: DataTopic.Annotations };
+      pluginToLoad = pluginContributing('custom-plugin-id', { append: [annotationsOnly, doubler] });
+
+      const { panel, transformer } = setup();
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations().append).toEqual([
+        { ...doubler, origin: 'plugin', position: 'append' },
+      ]);
+    });
+
+    it('contributes nothing when there are no frames', () => {
+      pluginToLoad = pluginContributing('custom-plugin-id', { append: [doubler] });
+
+      const source = new SceneDataNode({ data: { ...seriesData(), series: [] } });
+      const transformer = new SceneDataTransformer({ $data: source, transformations: [] });
+      const panel = new VizPanel({
+        pluginId: 'custom-plugin-id',
+        applyPluginTransformations: true,
+        $data: transformer,
+      });
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations()).toEqual({ prepend: [], append: [] });
+    });
+
+    it('contributes nothing when applyPluginTransformations is off', () => {
+      pluginToLoad = pluginContributing('custom-plugin-id', { append: [doubler] });
+      const { panel, transformer } = setup({ applyPluginTransformations: false });
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations()).toEqual({ prepend: [], append: [] });
+      expect(transformer.state.data?.series[0].fields[0].values).toEqual([1, 2, 3]);
+    });
+
+    it('binds a clone to its own plugin rather than the panel it was cloned from', () => {
+      const pluginA = pluginContributing('plugin-a', { append: [doubler] });
+      const pluginB = pluginContributing('plugin-b', {});
+
+      mockPluginCache = { 'plugin-a': pluginA, 'plugin-b': pluginB };
+
+      const { panel, transformer } = setup({ pluginId: 'plugin-a' });
+
+      panel.activate();
+
+      expect(transformer.getResolvedSystemTransformations().append).toHaveLength(1);
+
+      const clone = panel.clone({ pluginId: 'plugin-b' });
+      clone.activate();
+
+      const clonedTransformer = clone.state.$data as SceneDataTransformer;
+
+      expect(clonedTransformer).not.toBe(transformer);
+      expect(clonedTransformer.getResolvedSystemTransformations()).toEqual({ prepend: [], append: [] });
+      // The original is unaffected by what the clone resolved
+      expect(transformer.getResolvedSystemTransformations().append).toHaveLength(1);
     });
   });
 });
@@ -1406,7 +1898,7 @@ function getTestData(): PanelData {
       }),
     ],
     alertState: {
-      dashboardId: 1,
+      dashboardUID: '1',
       panelId: 18,
       state: AlertState.Pending,
       id: 123,

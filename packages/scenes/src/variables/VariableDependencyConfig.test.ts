@@ -117,6 +117,35 @@ describe('VariableDependencyConfig', () => {
     expect(deps.getNames()).toEqual(new Set(['explicitDep', 'queryVarA', 'queryVarB', 'otherPropA', 'nestedVarA']));
   });
 
+  describe('ad hoc filter keys in bracket paths', () => {
+    class QueryObj extends SceneObjectBase<SceneObjectState & { queries: Array<{ expr: string }> }> {}
+
+    it.each([
+      ['a double quoted key', '${filters["env"]}'],
+      ['a single quoted key', "${filters['env']}"],
+      ['a double quoted key with an accessor', '${filters["env"].operator}'],
+      ['a double quoted key with a format', '${filters["env"]:csv}'],
+    ])('finds the variable behind %s in an object state path', (_, reference) => {
+      const sceneObj = new QueryObj({ queries: [{ expr: `up{env="${reference}"}` }] });
+      const deps = new VariableDependencyConfig(sceneObj, { statePaths: ['queries'] });
+
+      expect(deps.getNames()).toEqual(new Set(['filters']));
+    });
+
+    it('reports a change to the variable behind a double quoted key, as a query runner needs to re-run', () => {
+      const fn = jest.fn();
+      const sceneObj = new QueryObj({ queries: [{ expr: 'up{env="${filters["env"]}"}' }] });
+      const deps = new VariableDependencyConfig(sceneObj, {
+        onVariableUpdateCompleted: fn,
+        statePaths: ['queries'],
+      });
+
+      deps.variableUpdateCompleted(new ConstantVariable({ name: 'filters', value: '1' }), true);
+
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Should remember when an object is waiting for variables', () => {
     it('Should notify as soon as next variable completes', async () => {
       const A = new TestVariable({
