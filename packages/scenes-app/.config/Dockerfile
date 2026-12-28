@@ -1,4 +1,4 @@
-ARG grafana_version=latest
+ARG grafana_version=latest@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
 ARG grafana_image=grafana
 
 FROM grafana/${grafana_image}:${grafana_version}
