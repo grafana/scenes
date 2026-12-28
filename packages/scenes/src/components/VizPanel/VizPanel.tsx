@@ -253,7 +253,7 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       // Plugin was loaded from cache
       const endPluginLoadCallback = profiler?.onPluginLoadStart(pluginId);
       endPluginLoadCallback?.(plugin, true);
-      this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+      await this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
     } else {
       try {
         // Start profiling plugin load - get end callback
@@ -264,9 +264,9 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
         // End profiling plugin load (not from cache)
         endPluginLoadCallback?.(result, false);
 
-        this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
+        await this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
       } catch (err: unknown) {
-        this._pluginLoaded(getPanelPluginNotFound(pluginId));
+        await this._pluginLoaded(getPanelPluginNotFound(pluginId));
 
         if (err instanceof Error) {
           this.setState({ _pluginLoadError: err.message });
