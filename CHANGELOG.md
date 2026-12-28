@@ -1,3 +1,16 @@
+# v9.5.0 (Mon Dec 28 2026)
+
+#### 🚀 Enhancement
+
+- `@grafana/scenes`
+  - VizPanel: Apply fieldConfig updates written by onPanelTypeChanged [#1736](https://github.com/grafana/scenes/pull/1736) ([@sautrikroy17](https://github.com/sautrikroy17))
+
+#### Authors: 1
+
+- Sautrik Roy  ([@sautrikroy17](https://github.com/sautrikroy17))
+
+---
+
 # v9.4.0 (Fri Dec 18 2026)
 
 #### 🚀 Enhancement
