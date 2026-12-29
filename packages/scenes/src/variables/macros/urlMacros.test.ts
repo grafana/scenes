@@ -50,3 +50,23 @@ describe('url macros', () => {
     expect(sceneInterpolator(scene, '${__url.params:include:from,var-test}')).toBe('?from=now-5m&var-test=hello');
   });
 });
+
+describe('url macro location fields with defaults', () => {
+  it('${__url.port} is empty when the page is served on the default port', () => {
+    const scene = new TestScene({});
+
+    expect(sceneInterpolator(scene, '${__url.port}')).toBe('');
+  });
+
+  it('${__url.subPath} follows the configured sub path and is empty at the root', () => {
+    const scene = new TestScene({});
+
+    expect(sceneInterpolator(scene, '${__url.subPath}')).toBe('');
+
+    config.appSubUrl = '/grafana';
+    expect(sceneInterpolator(scene, '${__url.subPath}')).toBe('/grafana');
+    expect(sceneInterpolator(scene, '${__url.subPath}/d/other')).toBe('/grafana/d/other');
+
+    config.appSubUrl = '';
+  });
+});

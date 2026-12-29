@@ -188,13 +188,19 @@ The variables system supports a variety of built-in macros, which are variable e
 
 ### Global macros
 
-| Syntax                                             | Description                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------------- |
-| `${___url}`                                        | The current URL                                                     |
-| `${__url.path}`                                    | Current URL without query parameters                                |
-| `${__url.params}`                                  | Current URL query params                                            |
-| `${__url.params:exclude:var-handler}`              | Current URL query params without `var-handler`                      |
-| `${__url.params:include:var-handler,var-instance}` | Current URL query params with only `var-handler` and `var-instance` |
+| Syntax                                             | Description                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `${__url}`                                         | The current URL                                                                    |
+| `${__url.path}`                                    | Current URL without query parameters                                               |
+| `${__url.params}`                                  | Current URL query params                                                           |
+| `${__url.params:exclude:var-handler}`              | Current URL query params without `var-handler`                                     |
+| `${__url.params:include:var-handler,var-instance}` | Current URL query params with only `var-handler` and `var-instance`                |
+| `${__url.protocol}`                                | Protocol of the current browser location without the colon, like `https`           |
+| `${__url.hostname}`                                | Hostname of the current browser location, like `grafana.example.com`               |
+| `${__url.port}`                                    | Port of the current browser location, empty on the default port                    |
+| `${__url.host}`                                    | Hostname and port of the current browser location, like `grafana.example.com:3000` |
+| `${__url.origin}`                                  | Protocol, hostname and port, like `https://grafana.example.com:3000`               |
+| `${__url.subPath}`                                 | Sub-path Grafana is served from, like `/grafana`, empty when served from `/`       |
 
 Use a string similar to the following to create a data link from a table to another page with all query parameters preserved:
 
@@ -205,6 +211,11 @@ Use a string similar to the following to update the current scene URL with a new
 - `/my-scene-url${__url.params:exclude:drilldown-id}&drilldown-id=${__value.raw}`
 
 This will generate a URL with preserved url state but with the drilldown-id query parameter updated to the interpolated value for this specific data link.
+
+The protocol, hostname, port, host and origin fields read the browser address bar rather than the configured `root_url`, so they resolve to whatever address the user reached Grafana through. `${__url.subPath}` comes from the server configuration. Use them to link to services that run next to Grafana without hard coding a hostname:
+
+- `${__url.protocol}://${__url.hostname}:9090` links to a Prometheus on the same host
+- `${__url.origin}${__url.subPath}/d/other-dashboard` is an absolute link to another dashboard
 
 ### Field / series macros
 
