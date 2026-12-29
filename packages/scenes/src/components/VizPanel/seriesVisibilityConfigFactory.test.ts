@@ -154,4 +154,41 @@ describe('seriesVisibilityConfigFactory', () => {
       expect(config.overrides[1]).toHaveProperty('__systemRef', 'hideSeriesFrom');
     });
   });
+
+  describe('overrides that hide series from the legend', () => {
+    const numberFrame: DataFrame = {
+      fields: [
+        { name: 'A', values: [], config: {}, type: FieldType.number },
+        { name: 'B', values: [], config: {}, type: FieldType.number },
+        { name: 'C', values: [], config: {}, type: FieldType.number },
+      ],
+      length: 0,
+    };
+
+    const hideFromLegend = (matcher: { id: string; options?: unknown }) => ({
+      matcher,
+      properties: [{ id: 'custom.hideFrom', value: { legend: true, tooltip: false, viz: false } }],
+    });
+
+    const toggle = (fieldConfig: FieldConfigSource) =>
+      seriesVisibilityConfigFactory('A', SeriesVisibilityChangeMode.ToggleSelection, fieldConfig, [numberFrame]);
+
+    const shownNames = (config: FieldConfigSource) =>
+      config.overrides[config.overrides.length - 1].matcher.options.names;
+
+    it('keeps series hidden by a valid override hidden when isolating a series', () => {
+      const config = toggle({ defaults: {}, overrides: [hideFromLegend({ id: FieldMatcherID.byName, options: 'B' })] });
+
+      expect(shownNames(config)).toEqual(['A', 'B']);
+    });
+
+    it.each([
+      ['an unknown matcher id', { id: 'byNamePattern', options: 'B' }],
+      ['byNames without options', { id: FieldMatcherID.byNames }],
+    ])('ignores an override with %s', (_, matcher) => {
+      const config = toggle({ defaults: {}, overrides: [hideFromLegend(matcher)] });
+
+      expect(shownNames(config)).toEqual(['A']);
+    });
+  });
 });

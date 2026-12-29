@@ -195,21 +195,33 @@ const getNamesOfHiddenFields = (overrides: ConfigOverrideRule[], data: DataFrame
     const property = override.properties.find((p) => p.id === 'custom.hideFrom');
 
     if (property !== undefined && property.value?.legend === true) {
-      const info = fieldMatchers.get(override.matcher.id);
-      const matcher = info.get(override.matcher.options);
+      // Unknown matcher ids never apply at runtime (see applyFieldOverrides), so they hide nothing
+      const info = fieldMatchers.getIfExists(override.matcher.id);
+      if (!info) {
+        continue;
+      }
 
-      for (const frame of data) {
-        for (const field of frame.fields) {
-          if (field.type !== FieldType.number) {
-            continue;
-          }
+      // Saved options can have the wrong shape, and matchers throw on some of them. Older
+      // @grafana/data versions have no way to check the shape first, so skip a matcher that throws.
+      try {
+        const matcher = info.get(override.matcher.options);
+        const matched: string[] = [];
 
-          const name = getFieldDisplayName(field, frame, data);
+        for (const frame of data) {
+          for (const field of frame.fields) {
+            if (field.type !== FieldType.number) {
+              continue;
+            }
 
-          if (matcher(field, frame, data)) {
-            names.push(name);
+            if (matcher(field, frame, data)) {
+              matched.push(getFieldDisplayName(field, frame, data));
+            }
           }
         }
+
+        names.push(...matched);
+      } catch {
+        // The override cannot apply, so it hides nothing
       }
     }
   }
