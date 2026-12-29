@@ -74,6 +74,7 @@ const doublerTransformation = {
 
 interface OptionsPlugin1 {
   showThresholds: boolean;
+  option1?: string;
   option2?: string;
   sortBy?: string[];
 }
@@ -552,6 +553,27 @@ describe('VizPanel', () => {
         expect(receivedUnit).toBe('migrated-unit');
         expect(panel.state.options.option1).toBe('after-change');
         expect(panel.state.fieldConfig.defaults.unit).toBe('changed-unit');
+      } finally {
+        mockImportPanelPlugin = prevImportPanelPlugin;
+      }
+    });
+
+    it('Should not treat an async onPanelMigration failure as a missing plugin', async () => {
+      const failingPlugin = getTestPlugin1();
+      failingPlugin.onPanelMigration = jest.fn(async () => {
+        throw new Error('migration boom');
+      });
+
+      const prevImportPanelPlugin = mockImportPanelPlugin;
+      pluginToLoad = failingPlugin;
+      mockImportPanelPlugin = jest.fn(async () => failingPlugin);
+
+      panel.setState({ pluginVersion: '0.0.1' });
+
+      try {
+        await expect(panel.changePluginType('custom-plugin-id')).rejects.toThrow('migration boom');
+        expect(panel.getPlugin()).not.toEqual(expect.objectContaining({ meta: expect.objectContaining({ id: 'not-found' }) }));
+        expect(panel.state._pluginLoadError).toBeUndefined();
       } finally {
         mockImportPanelPlugin = prevImportPanelPlugin;
       }

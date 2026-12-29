@@ -255,23 +255,25 @@ export class VizPanel<TOptions = {}, TFieldConfig extends {} = {}>
       endPluginLoadCallback?.(plugin, true);
       await this._pluginLoaded(plugin, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
     } else {
+      let result: PanelPlugin;
       try {
         // Start profiling plugin load - get end callback
         const endPluginLoadCallback = profiler?.onPluginLoadStart(pluginId);
 
-        const result = await this._importPlugin(pluginId);
+        result = await this._importPlugin(pluginId);
 
         // End profiling plugin load (not from cache)
         endPluginLoadCallback?.(result, false);
-
-        await this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
       } catch (err: unknown) {
         await this._pluginLoaded(getPanelPluginNotFound(pluginId));
 
         if (err instanceof Error) {
           this.setState({ _pluginLoadError: err.message });
         }
+        return;
       }
+
+      await this._pluginLoaded(result, overwriteOptions, overwriteFieldConfig, isAfterPluginChange);
     }
   }
 
