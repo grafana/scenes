@@ -74,6 +74,7 @@ const doublerTransformation = {
 
 interface OptionsPlugin1 {
   showThresholds: boolean;
+  option1?: string;
   option2?: string;
   sortBy?: string[];
 }
@@ -498,6 +499,81 @@ describe('VizPanel', () => {
           customPropInOtherPlugin: false,
           customProp2InOtherPlugin: false,
         });
+      } finally {
+        mockImportPanelPlugin = prevImportPanelPlugin;
+      }
+    });
+
+    it('Should wait for pending async onPanelMigration before running onPanelTypeChanged', async () => {
+      const migratedPlugin = getTestPlugin1();
+      let resolveMigration: () => void = () => {};
+      const migrationPromise = new Promise<void>((resolve) => {
+        resolveMigration = resolve;
+      });
+
+      migratedPlugin.onPanelMigration = jest.fn(async (panelModel) => {
+        await migrationPromise;
+        panelModel.fieldConfig.defaults.unit = 'migrated-unit';
+        return {
+          ...panelModel.options,
+          option1: 'migrated',
+        };
+      });
+
+      let receivedOption1: string | undefined;
+      let receivedUnit: string | undefined;
+      migratedPlugin.onPanelTypeChanged = jest.fn((panelModel) => {
+        receivedOption1 = (panelModel.options as OptionsPlugin1).option1;
+        receivedUnit = panelModel.fieldConfig.defaults.unit;
+        panelModel.fieldConfig.defaults.unit = 'changed-unit';
+        return {
+          showThresholds: false,
+          option1: 'after-change',
+        };
+      });
+
+      const prevImportPanelPlugin = mockImportPanelPlugin;
+      pluginToLoad = migratedPlugin;
+      mockImportPanelPlugin = jest.fn(async () => migratedPlugin);
+
+      panel.setState({ pluginVersion: '0.0.1' });
+
+      try {
+        const changePromise = panel.changePluginType('custom-plugin-id');
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(migratedPlugin.onPanelMigration).toHaveBeenCalledTimes(1);
+        expect(migratedPlugin.onPanelTypeChanged).not.toHaveBeenCalled();
+
+        resolveMigration();
+        await changePromise;
+
+        expect(receivedOption1).toBe('migrated');
+        expect(receivedUnit).toBe('migrated-unit');
+        expect(panel.state.options.option1).toBe('after-change');
+        expect(panel.state.fieldConfig.defaults.unit).toBe('changed-unit');
+      } finally {
+        mockImportPanelPlugin = prevImportPanelPlugin;
+      }
+    });
+
+    it('Should not treat an async onPanelMigration failure as a missing plugin', async () => {
+      const failingPlugin = getTestPlugin1();
+      failingPlugin.onPanelMigration = jest.fn(async () => {
+        throw new Error('migration boom');
+      });
+
+      const prevImportPanelPlugin = mockImportPanelPlugin;
+      pluginToLoad = failingPlugin;
+      mockImportPanelPlugin = jest.fn(async () => failingPlugin);
+
+      panel.setState({ pluginVersion: '0.0.1' });
+
+      try {
+        await expect(panel.changePluginType('custom-plugin-id')).rejects.toThrow('migration boom');
+        expect(panel.getPlugin()).not.toEqual(expect.objectContaining({ meta: expect.objectContaining({ id: 'not-found' }) }));
+        expect(panel.state._pluginLoadError).toBeUndefined();
       } finally {
         mockImportPanelPlugin = prevImportPanelPlugin;
       }
