@@ -23,6 +23,7 @@ import {
 import { SceneTimeRange } from '../core/SceneTimeRange';
 
 import { QueryRunnerState, SceneQueryRunner } from './SceneQueryRunner';
+import { isSharedFieldValues } from './sharedFieldValues';
 import { SceneFlexItem, SceneFlexLayout } from '../components/layout/SceneFlexLayout';
 import { SceneVariableSet } from '../variables/sets/SceneVariableSet';
 import { TestVariable } from '../variables/variants/TestVariable';
@@ -302,6 +303,31 @@ describe.each(['11.1.2', '11.1.1'])('SceneQueryRunner', (v) => {
       expect(queryRunner.state.data?.state).toBe(LoadingState.Done);
 
       expect(queryRunner.state.data?.annotations).toHaveLength(1);
+    });
+  });
+
+  describe('when subscribed through getResultsStream', () => {
+    it('marks the emitted field values as shared', async () => {
+      const queryRunner = new SceneQueryRunner({
+        queries: [{ refId: 'withAnnotations' }],
+        $timeRange: new SceneTimeRange(),
+      });
+
+      const results: PanelData[] = [];
+      queryRunner.getResultsStream().subscribe((result) => results.push(result.data));
+
+      queryRunner.activate();
+
+      await new Promise((r) => setTimeout(r, 1));
+
+      const data = results[results.length - 1];
+      const frames = [...data.series, ...(data.annotations ?? [])];
+
+      expect(data.series.length).toBeGreaterThan(0);
+      expect(data.annotations?.length).toBeGreaterThan(0);
+      for (const field of frames.flatMap((frame) => frame.fields)) {
+        expect(isSharedFieldValues(field.values)).toBe(true);
+      }
     });
   });
 

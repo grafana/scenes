@@ -28,6 +28,7 @@ import { SceneVariableSet } from '../variables/sets/SceneVariableSet';
 import { TextBoxVariable } from '../variables/variants/TextBoxVariable';
 import { activateFullSceneTree } from '../utils/test/activateFullSceneTree';
 import { SystemTransformationsProvider } from './systemTransformations/systemTransformationTypes';
+import { isSharedFieldValues } from './sharedFieldValues';
 
 class TestSceneObject extends SceneObjectBase<{}> {}
 
@@ -707,6 +708,35 @@ describe('SceneDataTransformer', () => {
         await new Promise((r) => setTimeout(r, 1));
 
         expect(panelData?.series[0].fields[0].values).toEqual([1, 2, 3]);
+      });
+
+      it('Should mark the field values of transformed frames as shared', async () => {
+        const transformer = new SceneDataTransformer({
+          $data: new SceneDataNode({
+            data: {
+              state: LoadingState.Done,
+              timeRange: getDefaultTimeRange(),
+              series: [arrayToDataFrame([100, 200, 300])],
+              annotations: [{ ...arrayToDataFrame([10, 20]), meta: { dataTopic: DataTopic.Annotations } }],
+            },
+          }),
+          transformations: [customTransformOperator, customAnnotationTransformOperator],
+        });
+
+        let panelData: PanelData | undefined;
+        transformer.getResultsStream().subscribe((result) => {
+          panelData = result.data;
+        });
+
+        transformer.activate();
+
+        await new Promise((r) => setTimeout(r, 1));
+
+        // The transforms build new arrays, so only the transformer's own mark can cover them
+        expect(panelData?.series[0].fields[0].values).toEqual([1, 2, 3]);
+        expect(panelData?.annotations?.[0].fields[0].values).toEqual([1, 2]);
+        expect(isSharedFieldValues(panelData!.series[0].fields[0].values)).toBe(true);
+        expect(isSharedFieldValues(panelData!.annotations![0].fields[0].values)).toBe(true);
       });
     });
   });
