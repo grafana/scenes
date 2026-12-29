@@ -8,7 +8,7 @@ import { SceneTimeRange } from '../core/SceneTimeRange';
 import { SceneObjectState, SceneObjectUrlSyncHandler, SceneObjectUrlValues } from '../core/types';
 
 import { SceneObjectUrlSyncConfig } from './SceneObjectUrlSyncConfig';
-import { SceneObjectRemovedEvent, UrlSyncManager } from './UrlSyncManager';
+import { NewSceneObjectAddedEvent, SceneObjectRemovedEvent, UrlSyncManager } from './UrlSyncManager';
 import { activateFullSceneTree } from '../utils/test/activateFullSceneTree';
 import { updateUrlStateAndSyncState } from '../../utils/test/updateUrlStateAndSyncState';
 
@@ -309,6 +309,51 @@ describe.each([
 
         const paramName = !options ? 'name' : `${options.namespace}-name`;
         expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should update url for an object added while the root was active at init and changed while inactive', () => {
+        scene = new SceneFlexLayout({ children: [] });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        const obj = new TestObj({ name: 'test' });
+        scene.setState({ children: [new SceneFlexItem({ body: obj })] });
+        scene.publishEvent(new NewSceneObjectAddedEvent(obj), true);
+
+        firstDeactivate();
+        obj.setState({ name: 'test2' });
+        deactivate = scene.activate();
+
+        const paramName = !options ? 'name' : `${options.namespace}-name`;
+        expect(locationService.getSearchObject()[paramName]).toBe('test2');
+      });
+
+      it('should keep url changes made while inactive for an object announced before it was attached', () => {
+        scene = new SceneFlexLayout({
+          $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now', timeZone: 'Europe/Berlin' }),
+          children: [],
+        });
+
+        const firstDeactivate = scene.activate();
+        urlManager = new UrlSyncManager(options);
+        urlManager.initSync(scene);
+
+        // The time range has no time zone of its own, so it inherits Europe/Berlin only once attached
+        const timeRange = new SceneTimeRange({ from: 'now-2h', to: 'now' });
+        const item = new SceneFlexItem({ $timeRange: timeRange, body: new TestObj({ name: 'test' }) });
+        scene.publishEvent(new NewSceneObjectAddedEvent(item), true);
+        scene.setState({ children: [item] });
+
+        firstDeactivate();
+        const paramName = !options ? 'from-2' : `${options.namespace}-from-2`;
+        locationService.partial({ [paramName]: 'now-12h' }, true);
+        const urlWhileInactive = locationService.getSearchObject();
+
+        deactivate = scene.activate();
+
+        expect(locationService.getSearchObject()).toEqual(urlWhileInactive);
       });
 
       it('should update url for state changed back while inactive when the root was active at init', () => {
