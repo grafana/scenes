@@ -49,4 +49,12 @@ describe('url macros', () => {
 
     expect(sceneInterpolator(scene, '${__url.params:include:from,var-test}')).toBe('?from=now-5m&var-test=hello');
   });
+
+  it('${__url.params:include} drops consecutive excluded params', () => {
+    const scene = new TestScene({});
+    locationService.push('/my-plugin/my-page?from=now-5m&to=now&timezone=browser&var-test=hello');
+
+    expect(sceneInterpolator(scene, '${__url.params:include:var-test}')).toBe('?var-test=hello');
+    expect(sceneInterpolator(scene, '${__url.params:include:from,var-test}')).toBe('?from=now-5m&var-test=hello');
+  });
 });
