@@ -417,11 +417,17 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
       description: t('grafana-scenes.components.layout.grid.scene-grid-layout.move-panel', 'Move panel'),
       replay: () => {
         positionChanges.forEach(({ child, to }) => child.setState(to));
+        if (nextChildren && isReparenting) {
+          syncRowCollapse(prevChildren, nextChildren);
+        }
         nextChildren ??= isReparenting ? this.moveChildTo(sceneChild, newParent) : prevChildren;
         this.setState({ children: sortChildrenByPosition(nextChildren) });
       },
       revert: () => {
         positionChanges.forEach(({ child, from }) => child.setState(from));
+        if (nextChildren && isReparenting) {
+          syncRowCollapse(nextChildren, prevChildren);
+        }
         this.setState({ children: sortChildrenByPosition(prevChildren) });
       },
     });
@@ -488,6 +494,21 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
 
 function isItemSizeEqual(a: SceneGridItemPlacement, b: SceneGridItemPlacement) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+// Toggling a row is independent of drag history. Carry its live state over to the cached row instance.
+function syncRowCollapse(from: SceneGridItemLike[], to: SceneGridItemLike[]) {
+  const rows = new Map(from.filter(isSceneGridRow).map((row) => [row.state.key, row]));
+  for (const target of to) {
+    if (!isSceneGridRow(target)) {
+      continue;
+    }
+
+    const source = rows.get(target.state.key);
+    if (source && source !== target && source.state.isCollapsed !== target.state.isCollapsed) {
+      target.setState({ isCollapsed: source.state.isCollapsed });
+    }
+  }
 }
 
 function sortChildrenByPosition(children: SceneGridItemLike[]) {

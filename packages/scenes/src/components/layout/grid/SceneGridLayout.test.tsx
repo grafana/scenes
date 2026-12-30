@@ -996,10 +996,7 @@ describe('SceneGridLayout', () => {
       return { layout, handler };
     }
 
-    it.each([
-      { scenario: 'two moves into the same row', panel: 'c', order: ['A', 'B', 'b', 'a', 'c', 'C'] },
-      { scenario: 'moving a sibling out to the grid', panel: 'b', order: ['b', 'A', 'B', 'a', 'C', 'c'] },
-    ])('restores each layout after undo and redo of $scenario', ({ panel, order }) => {
+    function setupRowMoves() {
       const layout = new SceneGridLayout({
         children: ['A', 'B', 'C'].map((key, index) => {
           const y = index * 2;
@@ -1026,6 +1023,41 @@ describe('SceneGridLayout', () => {
         }));
       }
 
+      function row(key: string) {
+        return layout.state.children.find((child) => child.state.key === key) as SceneGridRow;
+      }
+
+      return { layout, moves, drag, row, snapshot };
+    }
+
+    it.each(['A', 'B'])('keeps row %s collapsed when redoing a panel move', (key) => {
+      const { layout, moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const moved = row(key);
+      moves[0].revert();
+      layout.toggleRow(row(key));
+      expect(moves).toHaveLength(1);
+      moves[0].replay();
+      expect(row(key)).toBe(moved);
+      expect(row(key).state.isCollapsed).toBe(true);
+    });
+
+    it('keeps a row collapse on undo and a later expansion on redo', () => {
+      const { layout, moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      layout.toggleRow(row('B'));
+      moves[0].revert();
+      expect(row('B').state.isCollapsed).toBe(true);
+      layout.toggleRow(row('B'));
+      moves[0].replay();
+      expect(row('B').state.isCollapsed).toBe(false);
+    });
+
+    it.each([
+      { scenario: 'two moves into the same row', panel: 'c', order: ['A', 'B', 'b', 'a', 'c', 'C'] },
+      { scenario: 'moving a sibling out to the grid', panel: 'b', order: ['b', 'A', 'B', 'a', 'C', 'c'] },
+    ])('restores each layout after undo and redo of $scenario', ({ panel, order }) => {
+      const { moves, drag, snapshot } = setupRowMoves();
       const before = snapshot();
       drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
       const afterFirst = snapshot();
