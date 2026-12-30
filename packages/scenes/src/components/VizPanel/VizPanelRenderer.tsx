@@ -37,6 +37,7 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
     fieldConfig,
     _pluginLoadError,
     displayMode,
+    noPadding,
     hoverHeader,
     showMenuAlways,
     hoverHeaderOffset,
@@ -298,7 +299,7 @@ export function VizPanelRenderer({ model }: SceneComponentProps<VizPanel>) {
         dragClass={dragClass}
         actions={actionsElement}
         dragClassCancel={dragClassCancel}
-        padding={plugin.noPadding ? 'none' : 'md'}
+        padding={noPadding || plugin.noPadding ? 'none' : 'md'}
         menu={panelMenu}
         onCancelQuery={model.onCancelQuery}
         onFocus={setPanelAttention}

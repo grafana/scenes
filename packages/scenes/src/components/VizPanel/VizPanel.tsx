@@ -68,6 +68,10 @@ export interface VizPanelState<TOptions = {}, TFieldConfig = {}> extends SceneOb
   pluginVersion?: string;
   displayMode?: 'default' | 'transparent';
   /**
+   * Removes the padding around the panel content. When false or unset, the plugin decides (see PanelPlugin.setNoPadding).
+   */
+  noPadding?: boolean;
+  /**
    * Only shows header on hover, absolutly positioned above the panel.
    */
   hoverHeader?: boolean;

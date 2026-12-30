@@ -54,6 +54,14 @@ export class VizPanelBuilder<TOptions extends {}, TFieldConfig extends {}>
   }
 
   /**
+   * Remove the padding around the panel content. When false or unset, the plugin decides.
+   */
+  public setNoPadding(noPadding: VizPanelState['noPadding']): this {
+    this._state.noPadding = noPadding;
+    return this;
+  }
+
+  /**
    * Set if panel header should be shown on hover.
    */
   public setHoverHeader(hoverHeader: VizPanelState['hoverHeader']): this {

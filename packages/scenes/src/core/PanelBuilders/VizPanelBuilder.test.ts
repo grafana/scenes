@@ -54,6 +54,7 @@ const configurablePropertiesTest: Array<[string, string | boolean]> = [
   ['description', 'My panel description'],
   ['displayMode', 'transparent'],
   ['hoverHeader', true],
+  ['noPadding', true],
 ];
 
 describe('VizPanelBuilder', () => {

@@ -22,6 +22,7 @@ export interface VizPanelProps {
   dataProvider?: SceneDataProvider;
   viz: VizConfig;
   displayMode?: 'default' | 'transparent';
+  noPadding?: boolean;
   hoverHeader?: boolean;
   hoverHeaderOffset?: number;
   menu?: VizPanelMenu;
@@ -41,6 +42,7 @@ export function VizPanel(props: VizPanelProps) {
     viz,
     dataProvider,
     displayMode,
+    noPadding,
     hoverHeader,
     hoverHeaderOffset,
     subtitle,
@@ -73,6 +75,7 @@ export function VizPanel(props: VizPanelProps) {
       pluginVersion: viz.pluginVersion,
       $data: getDataProviderForVizPanel(dataProvider),
       displayMode: displayMode,
+      noPadding: noPadding,
       hoverHeader: hoverHeader,
       hoverHeaderOffset: hoverHeaderOffset,
       headerActions: headerActions,
@@ -109,6 +112,10 @@ export function VizPanel(props: VizPanelProps) {
 
     if (displayMode !== prevProps.displayMode) {
       stateUpdate.displayMode = displayMode;
+    }
+
+    if (noPadding !== prevProps.noPadding) {
+      stateUpdate.noPadding = noPadding;
     }
 
     if (hoverHeader !== prevProps.hoverHeader) {
@@ -178,6 +185,7 @@ export function VizPanel(props: VizPanelProps) {
     title,
     description,
     displayMode,
+    noPadding,
     hoverHeader,
     hoverHeaderOffset,
     headerActions,
