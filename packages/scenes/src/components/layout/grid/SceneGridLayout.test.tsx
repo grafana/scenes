@@ -1030,6 +1030,36 @@ describe('SceneGridLayout', () => {
       return { layout, moves, drag, row, snapshot };
     }
 
+    it('keeps a row rename made between undo and redo', () => {
+      const { moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      moves[0].revert();
+      row('B').setState({ title: 'Renamed', isCollapsible: false });
+      moves[0].replay();
+      expect(row('B').state).toMatchObject({ title: 'Renamed', isCollapsible: false });
+
+      row('B').setState({ title: 'Updated' });
+      moves[0].revert();
+      expect(row('B').state.title).toBe('Updated');
+    });
+
+    it.each(['C-new', 'C-old'])('keeps the live repeat instance %s between undo and redo', (key) => {
+      const { layout, moves, drag } = setupRowMoves();
+      const removed = new SceneGridRow({ key: 'C-old', repeatSourceKey: 'C', y: 6, children: [] });
+      layout.setState({ children: [...layout.state.children, removed] });
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c', 'C-old']);
+      moves[0].revert();
+      const clone = new SceneGridRow({ key, repeatSourceKey: 'C', y: 8, children: [] });
+      layout.setState({ children: layout.state.children.map((child) => (child === removed ? clone : child)) });
+      moves[0].replay();
+      expect(layout.state.children).toContain(clone);
+      expect(layout.state.children).not.toContain(removed);
+
+      moves[0].revert();
+      expect(layout.state.children).toContain(clone);
+      expect(layout.state.children).not.toContain(removed);
+    });
+
     it.each(['A', 'B'])('keeps row %s collapsed when redoing a panel move', (key) => {
       const { layout, moves, drag, row } = setupRowMoves();
       drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);

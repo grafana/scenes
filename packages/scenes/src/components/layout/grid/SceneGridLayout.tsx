@@ -417,18 +417,19 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
       description: t('grafana-scenes.components.layout.grid.scene-grid-layout.move-panel', 'Move panel'),
       replay: () => {
         positionChanges.forEach(({ child, to }) => child.setState(to));
-        if (nextChildren && isReparenting) {
-          syncRowCollapse(prevChildren, nextChildren);
+        let children = this.state.children;
+        if (nextChildren) {
+          children = withLiveRows(children, nextChildren);
+        } else if (isReparenting) {
+          nextChildren = this.moveChildTo(sceneChild, newParent);
+          children = nextChildren;
         }
-        nextChildren ??= isReparenting ? this.moveChildTo(sceneChild, newParent) : prevChildren;
-        this.setState({ children: sortChildrenByPosition(nextChildren) });
+        this.setState({ children: sortChildrenByPosition(children) });
       },
       revert: () => {
         positionChanges.forEach(({ child, from }) => child.setState(from));
-        if (nextChildren && isReparenting) {
-          syncRowCollapse(nextChildren, prevChildren);
-        }
-        this.setState({ children: sortChildrenByPosition(prevChildren) });
+        const children = isReparenting ? withLiveRows(this.state.children, prevChildren) : this.state.children;
+        this.setState({ children: sortChildrenByPosition(children) });
       },
     });
 
@@ -496,19 +497,28 @@ function isItemSizeEqual(a: SceneGridItemPlacement, b: SceneGridItemPlacement) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-// Toggling a row is independent of drag history. Carry its live state over to the cached row instance.
-function syncRowCollapse(from: SceneGridItemLike[], to: SceneGridItemLike[]) {
-  const rows = new Map(from.filter(isSceneGridRow).map((row) => [row.state.key, row]));
-  for (const target of to) {
-    if (!isSceneGridRow(target)) {
-      continue;
-    }
+// Row options, collapse and repeats can change independently of drag history on both undo and redo.
+function withLiveRows(live: SceneGridItemLike[], cached: SceneGridItemLike[]) {
+  const rows = new Map(live.filter(isSceneGridRow).map((row) => [row.state.key, row]));
+  const children: SceneGridItemLike[] = [];
+  for (const target of cached) {
+    if (isSceneGridRow(target)) {
+      const source = rows.get(target.state.key);
+      // A repeater can replace a clone with a new instance under the same key.
+      if (!source || (source !== target && source.state.repeatSourceKey)) {
+        continue;
+      }
 
-    const source = rows.get(target.state.key);
-    if (source && source !== target && source.state.isCollapsed !== target.state.isCollapsed) {
-      target.setState({ isCollapsed: source.state.isCollapsed });
+      rows.delete(target.state.key);
+      if (source !== target) {
+        const { title, isCollapsible, isCollapsed } = source.state;
+        target.setState({ title, isCollapsible, isCollapsed });
+      }
     }
+    children.push(target);
   }
+
+  return [...children, ...rows.values()];
 }
 
 function sortChildrenByPosition(children: SceneGridItemLike[]) {
