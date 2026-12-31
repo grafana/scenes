@@ -511,8 +511,13 @@ function withLiveRows(live: SceneGridItemLike[], cached: SceneGridItemLike[]) {
 
       rows.delete(target.state.key);
       if (source !== target) {
-        const { title, isCollapsible, isCollapsed } = source.state;
-        target.setState({ title, isCollapsible, isCollapsed });
+        const { title, isCollapsible, isCollapsed, $behaviors } = source.state;
+        target.setState({
+          title,
+          isCollapsible,
+          isCollapsed,
+          $behaviors: $behaviors?.map((behavior) => (typeof behavior === 'function' ? behavior : behavior.clone())),
+        });
       }
     }
     children.push(target);

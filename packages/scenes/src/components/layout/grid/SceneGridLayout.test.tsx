@@ -1043,6 +1043,43 @@ describe('SceneGridLayout', () => {
       expect(row('B').state.title).toBe('Updated');
     });
 
+    it('copies live behaviors on redo while keeping each row as the owner of its own behavior', () => {
+      const { moves, drag, row } = setupRowMoves();
+      const before = row('B');
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const after = row('B');
+      moves[0].revert();
+      const repeat = new TestObject({ key: 'repeat' });
+      const callback = jest.fn();
+      before.setState({ $behaviors: [repeat, callback] });
+      moves[0].replay();
+
+      expect(row('B')).toBe(after);
+      const [copy, stateless] = after.state.$behaviors!;
+      expect(copy).toBeInstanceOf(TestObject);
+      expect(copy).not.toBe(repeat);
+      expect((copy as TestObject).state.key).toBe('repeat');
+      expect((copy as TestObject).parent).toBe(after);
+      expect(repeat.parent).toBe(before);
+      expect(stateless).toBe(callback);
+    });
+
+    it('keeps behavior replacement on undo and removal on redo', () => {
+      const { moves, drag, row } = setupRowMoves();
+      const before = row('B');
+      before.setState({ $behaviors: [jest.fn()] });
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const replacement = jest.fn();
+      row('B').setState({ $behaviors: [replacement] });
+      moves[0].revert();
+      expect(row('B')).toBe(before);
+      expect(before.state.$behaviors).toEqual([replacement]);
+
+      before.setState({ $behaviors: undefined });
+      moves[0].replay();
+      expect(row('B').state.$behaviors).toBeUndefined();
+    });
+
     it.each(['C-new', 'C-old'])('keeps the live repeat instance %s between undo and redo', (key) => {
       const { layout, moves, drag } = setupRowMoves();
       const removed = new SceneGridRow({ key: 'C-old', repeatSourceKey: 'C', y: 6, children: [] });
