@@ -410,17 +410,26 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
       return;
     }
 
+    // Later moves reference the cloned rows, so redo must reuse the instances created after positioning.
+    let nextChildren: SceneGridItemLike[] | undefined;
     this._commitState({
       source: this,
       description: t('grafana-scenes.components.layout.grid.scene-grid-layout.move-panel', 'Move panel'),
       replay: () => {
         positionChanges.forEach(({ child, to }) => child.setState(to));
-        const nextChildren = isReparenting ? this.moveChildTo(sceneChild, newParent) : prevChildren;
-        this.setState({ children: sortChildrenByPosition(nextChildren) });
+        let children = this.state.children;
+        if (nextChildren) {
+          children = withLiveRows(children, nextChildren);
+        } else if (isReparenting) {
+          nextChildren = this.moveChildTo(sceneChild, newParent);
+          children = nextChildren;
+        }
+        this.setState({ children: sortChildrenByPosition(children) });
       },
       revert: () => {
         positionChanges.forEach(({ child, from }) => child.setState(from));
-        this.setState({ children: sortChildrenByPosition(prevChildren) });
+        const children = isReparenting ? withLiveRows(this.state.children, prevChildren) : this.state.children;
+        this.setState({ children: sortChildrenByPosition(children) });
       },
     });
 
@@ -486,6 +495,35 @@ export class SceneGridLayout extends SceneObjectBase<SceneGridLayoutState> imple
 
 function isItemSizeEqual(a: SceneGridItemPlacement, b: SceneGridItemPlacement) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+// Row options, collapse and repeats can change independently of drag history on both undo and redo.
+function withLiveRows(live: SceneGridItemLike[], cached: SceneGridItemLike[]) {
+  const rows = new Map(live.filter(isSceneGridRow).map((row) => [row.state.key, row]));
+  const children: SceneGridItemLike[] = [];
+  for (const target of cached) {
+    if (isSceneGridRow(target)) {
+      const source = rows.get(target.state.key);
+      // A repeater can replace a clone with a new instance under the same key.
+      if (!source || (source !== target && source.state.repeatSourceKey)) {
+        continue;
+      }
+
+      rows.delete(target.state.key);
+      if (source !== target) {
+        const { title, isCollapsible, isCollapsed, $behaviors } = source.state;
+        target.setState({
+          title,
+          isCollapsible,
+          isCollapsed,
+          $behaviors: $behaviors?.map((behavior) => (typeof behavior === 'function' ? behavior : behavior.clone())),
+        });
+      }
+    }
+    children.push(target);
+  }
+
+  return [...children, ...rows.values()];
 }
 
 function sortChildrenByPosition(children: SceneGridItemLike[]) {

@@ -996,6 +996,152 @@ describe('SceneGridLayout', () => {
       return { layout, handler };
     }
 
+    function setupRowMoves() {
+      const layout = new SceneGridLayout({
+        children: ['A', 'B', 'C'].map((key, index) => {
+          const y = index * 2;
+          const item = new SceneGridItem({ key: key.toLowerCase(), x: 0, y: y + 1, body: new TestObject({}) });
+          return new SceneGridRow({ key, y, children: [item] });
+        }),
+        isLazy: false,
+      });
+      const moves: StateCommittedPayload[] = [];
+      layout.subscribeToEvent(StateCommittedEvent, (event) => moves.push(event.payload));
+
+      function drag(key: string, keys: string[]) {
+        const cells = keys.map((i, y) => ({ i, x: 0, y, w: 24, h: 1 }));
+        const item = cells[keys.indexOf(key)];
+        // @ts-expect-error only the layout and updated item are used
+        layout.onDragStop(cells, item, item);
+      }
+
+      function snapshot() {
+        return layout.state.children.map((child) => ({
+          key: child.state.key,
+          y: child.state.y,
+          children: child instanceof SceneGridRow ? child.state.children.map(({ state }) => [state.key, state.y]) : [],
+        }));
+      }
+
+      function row(key: string) {
+        return layout.state.children.find((child) => child.state.key === key) as SceneGridRow;
+      }
+
+      return { layout, moves, drag, row, snapshot };
+    }
+
+    it('keeps a row rename made between undo and redo', () => {
+      const { moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      moves[0].revert();
+      row('B').setState({ title: 'Renamed', isCollapsible: false });
+      moves[0].replay();
+      expect(row('B').state).toMatchObject({ title: 'Renamed', isCollapsible: false });
+
+      row('B').setState({ title: 'Updated' });
+      moves[0].revert();
+      expect(row('B').state.title).toBe('Updated');
+    });
+
+    it('copies live behaviors on redo while keeping each row as the owner of its own behavior', () => {
+      const { moves, drag, row } = setupRowMoves();
+      const before = row('B');
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const after = row('B');
+      moves[0].revert();
+      const repeat = new TestObject({ key: 'repeat' });
+      const callback = jest.fn();
+      before.setState({ $behaviors: [repeat, callback] });
+      moves[0].replay();
+
+      expect(row('B')).toBe(after);
+      const [copy, stateless] = after.state.$behaviors!;
+      expect(copy).toBeInstanceOf(TestObject);
+      expect(copy).not.toBe(repeat);
+      expect((copy as TestObject).state.key).toBe('repeat');
+      expect((copy as TestObject).parent).toBe(after);
+      expect(repeat.parent).toBe(before);
+      expect(stateless).toBe(callback);
+    });
+
+    it('keeps behavior replacement on undo and removal on redo', () => {
+      const { moves, drag, row } = setupRowMoves();
+      const before = row('B');
+      before.setState({ $behaviors: [jest.fn()] });
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const replacement = jest.fn();
+      row('B').setState({ $behaviors: [replacement] });
+      moves[0].revert();
+      expect(row('B')).toBe(before);
+      expect(before.state.$behaviors).toEqual([replacement]);
+
+      before.setState({ $behaviors: undefined });
+      moves[0].replay();
+      expect(row('B').state.$behaviors).toBeUndefined();
+    });
+
+    it.each(['C-new', 'C-old'])('keeps the live repeat instance %s between undo and redo', (key) => {
+      const { layout, moves, drag } = setupRowMoves();
+      const removed = new SceneGridRow({ key: 'C-old', repeatSourceKey: 'C', y: 6, children: [] });
+      layout.setState({ children: [...layout.state.children, removed] });
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c', 'C-old']);
+      moves[0].revert();
+      const clone = new SceneGridRow({ key, repeatSourceKey: 'C', y: 8, children: [] });
+      layout.setState({ children: layout.state.children.map((child) => (child === removed ? clone : child)) });
+      moves[0].replay();
+      expect(layout.state.children).toContain(clone);
+      expect(layout.state.children).not.toContain(removed);
+
+      moves[0].revert();
+      expect(layout.state.children).toContain(clone);
+      expect(layout.state.children).not.toContain(removed);
+    });
+
+    it.each(['A', 'B'])('keeps row %s collapsed when redoing a panel move', (key) => {
+      const { layout, moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const moved = row(key);
+      moves[0].revert();
+      layout.toggleRow(row(key));
+      expect(moves).toHaveLength(1);
+      moves[0].replay();
+      expect(row(key)).toBe(moved);
+      expect(row(key).state.isCollapsed).toBe(true);
+    });
+
+    it('keeps a row collapse on undo and a later expansion on redo', () => {
+      const { layout, moves, drag, row } = setupRowMoves();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      layout.toggleRow(row('B'));
+      moves[0].revert();
+      expect(row('B').state.isCollapsed).toBe(true);
+      layout.toggleRow(row('B'));
+      moves[0].replay();
+      expect(row('B').state.isCollapsed).toBe(false);
+    });
+
+    it.each([
+      { scenario: 'two moves into the same row', panel: 'c', order: ['A', 'B', 'b', 'a', 'c', 'C'] },
+      { scenario: 'moving a sibling out to the grid', panel: 'b', order: ['b', 'A', 'B', 'a', 'C', 'c'] },
+    ])('restores each layout after undo and redo of $scenario', ({ panel, order }) => {
+      const { moves, drag, snapshot } = setupRowMoves();
+      const before = snapshot();
+      drag('a', ['A', 'B', 'b', 'a', 'C', 'c']);
+      const afterFirst = snapshot();
+      drag(panel, order);
+      const afterSecond = snapshot();
+
+      expect(moves).toHaveLength(2);
+      moves[1].revert();
+      expect(snapshot()).toEqual(afterFirst);
+      moves[0].revert();
+      expect(snapshot()).toEqual(before);
+      moves[0].replay();
+      expect(snapshot()).toEqual(afterFirst);
+      moves[1].replay();
+      expect(snapshot()).toEqual(afterSecond);
+    });
+
     const dragStopArgs: Parameters<SceneGridLayout['onDragStop']> = [
       [
         { i: 'b', x: 0, y: 0, w: 1, h: 1 },
